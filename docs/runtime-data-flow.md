@@ -1,0 +1,206 @@
+# 运行时数据流说明
+
+这份文档只解释一次 `/api/graph-search` 请求中的数据如何变化，以及每一步到哪里检查。
+
+## 1. 请求进入接口
+
+输入：
+
+```json
+{
+  "query": "哪些因素可能诱发滑坡？",
+  "session_id": "manual-test"
+}
+```
+
+`QueryRequest` 检查问题非空且长度不超过配置上限。接口生成唯一 `request_id`，后续响应和日志都使用它。
+
+## 2. LLM 语义抽取
+
+LLM 不查询数据库，也不生成 Cypher，只输出：
+
+```json
+{
+  "supported": true,
+  "entity_mentions": ["滑坡"],
+  "relation_mentions": ["可能诱发"],
+  "keywords": ["因素"],
+  "max_hops": 1,
+  "reason": null
+}
+```
+
+这里：
+
+- `滑坡` 是用户明确说出的已知实体；
+- `可能诱发` 是自然语言关系；
+- `因素` 描述等待查询的未知端，不是已知实体。
+
+日志位置：
+
+```text
+details.semantic_extraction_raw
+details.semantic_extraction
+```
+
+## 3. 实体向量检索
+
+系统对每一个 `entity_mention` 单独调用 Embedding：
+
+```text
+滑坡
+  -> bge-m3 向量
+  -> ChromaDB cosine Top K
+  -> 分数阈值过滤
+  -> entity_id 去重
+```
+
+日志会保存每个提及的全部候选：
+
+```text
+entity_retrievals.entity_mentions
+entity_retrievals.candidate_groups.滑坡
+entity_retrievals.linked_entities
+```
+
+每个候选包含：
+
+```text
+text
+canonical_name
+entity_id
+label
+entity_type
+definition
+is_alias
+score
+```
+
+候选为空时不会查询 Neo4j，而是返回 `supported=false`。
+
+## 4. RetrievalPlan
+
+服务端取每个实体提及得分最高且达到阈值的真实节点，并标准化关系：
+
+```json
+{
+  "entities": [
+    {
+      "mention": "滑坡",
+      "canonical_name": "滑坡",
+      "entity_id": "灾害-003",
+      "label": "Hazard",
+      "score": 0.99
+    }
+  ],
+  "relation_hints": ["可能诱发"],
+  "keywords": ["因素"],
+  "query_scope": "entity_neighborhood",
+  "max_hops": 1
+}
+```
+
+一个实体使用一跳邻域；两个实体先查直接关系，没有直接关系且允许时才查最多三跳的有限路径。
+
+## 5. Neo4j 固定查询
+
+本例使用 `灾害-003` 作为参数，不把用户原文拼进 Cypher：
+
+```text
+查询滑坡节点自身属性
+查询滑坡的出向一跳关系
+查询滑坡的入向一跳关系
+```
+
+日志位置：
+
+```text
+executed_queries
+raw_record_count
+```
+
+每条查询记录查询名称、参数和全部 Neo4j records。
+
+## 6. Evidence 构造
+
+Neo4j records 被转换为三类统一证据：
+
+```text
+node
+explicit_relation
+path
+```
+
+例如：
+
+```text
+坡脚开挖通过关系“可能诱发”指向滑坡。
+```
+
+此时仍未根据问题相关性排序。
+
+## 7. Evidence 重排
+
+系统用同一个 bge-m3 计算：
+
+```text
+用户完整问题向量 vs 每条 Evidence.text 向量
+```
+
+最终分数综合：
+
+```text
+语义相似度
++ 实体链接分数
++ 关系提示命中奖励
++ Label/关键词命中奖励
+```
+
+完整重排日志：
+
+```text
+reranking.used
+reranking.error
+reranking.all_scored_evidence
+reranking.returned_order
+reranking.original_evidence_count
+reranking.returned_evidence_count
+reranking.truncated
+```
+
+`all_scored_evidence` 保存每一条证据的文本、语义分数、最终分数、加分原因、是否返回以及返回排名。
+
+## 8. 接口响应
+
+接口返回 Dify 需要的结构化 Evidence，不返回 LLM 原始输出、完整候选组和 Neo4j 原始 records。这些完整信息只保存在日志中。
+
+完整日志路径：
+
+```text
+log/graph_search/YYYY-MM-DD/<timestamp>_<request_id>.json
+```
+
+## 9. 本次空候选问题
+
+当日志出现：
+
+```json
+{
+  "entity_mentions": ["滑坡"],
+  "candidate_groups": {
+    "滑坡": []
+  }
+}
+```
+
+说明实体抽取成功，但正式容器的 ChromaDB 未入库或集合不可用。检查：
+
+```bash
+curl http://127.0.0.1:8001/ready
+```
+
+如果实体数量为空，执行：
+
+```bash
+docker compose exec app python scripts/seed_chromadb.py --sync
+```

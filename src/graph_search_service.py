@@ -197,6 +197,10 @@ class GraphSearchService:
                     "question": question,
                     "status": "success",
                     "result": result.model_dump(),
+                    "entity_retrievals": self._entity_retrieval_log(
+                        details,
+                        plan,
+                    ),
                     "details": details,
                 }
             )
@@ -243,6 +247,71 @@ class GraphSearchService:
             rerank_used=False,
             truncated=truncated,
         )
+
+    @staticmethod
+    def _entity_retrieval_log(
+        details: dict[str, Any],
+        plan: RetrievalPlan,
+    ) -> dict[str, Any]:
+        extraction = details.get("semantic_extraction") or {}
+        return {
+            "entity_mentions": extraction.get("entity_mentions", []),
+            "candidate_groups": details.get("entity_candidate_groups", {}),
+            "linked_entities": [
+                entity.model_dump() for entity in plan.entities
+            ],
+        }
+
+    @staticmethod
+    def _reranking_log(
+        raw_evidence: list[Evidence],
+        reranked: RerankResult,
+        details: dict[str, Any],
+        plan: RetrievalPlan,
+    ) -> dict[str, Any]:
+        returned_ids = {
+            item.evidence_id: rank
+            for rank, item in enumerate(reranked.evidence, start=1)
+        }
+        entity_scores = {
+            entity.entity_id: entity.score for entity in plan.entities
+        }
+        return {
+            "used": reranked.rerank_used,
+            "error": details.get("rerank_error"),
+            "original_evidence_count": reranked.original_evidence_count,
+            "returned_evidence_count": reranked.returned_evidence_count,
+            "truncated": reranked.truncated,
+            "all_scored_evidence": [
+                {
+                    "evidence_id": item.evidence_id,
+                    "kind": item.kind,
+                    "text": item.text,
+                    "semantic_score": item.semantic_score,
+                    "entity_score": max(
+                        (
+                            entity_scores.get(entity_id, 0.0)
+                            for entity_id in item.matched_entity_ids
+                        ),
+                        default=0.0,
+                    ),
+                    "final_score": item.final_score,
+                    "rerank_reasons": item.rerank_reasons,
+                    "returned": item.evidence_id in returned_ids,
+                    "returned_rank": returned_ids.get(item.evidence_id),
+                }
+                for item in raw_evidence
+            ],
+            "returned_order": [
+                {
+                    "rank": rank,
+                    "evidence_id": item.evidence_id,
+                    "kind": item.kind,
+                    "final_score": item.final_score,
+                }
+                for rank, item in enumerate(reranked.evidence, start=1)
+            ],
+        }
 
     def _execute_plan(
         self,
@@ -342,6 +411,10 @@ class GraphSearchService:
                             item.model_dump() for item in candidates
                         ],
                         "retrieval_plan": plan.model_dump(),
+                        "entity_retrievals": self._entity_retrieval_log(
+                            details,
+                            plan,
+                        ),
                         "details": details,
                         "response": result.model_dump(exclude_none=True),
                     }
@@ -408,6 +481,10 @@ class GraphSearchService:
                     "status": "success",
                     "entity_candidates": [item.model_dump() for item in candidates],
                     "retrieval_plan": plan.model_dump(),
+                    "entity_retrievals": self._entity_retrieval_log(
+                        details,
+                        plan,
+                    ),
                     "executed_queries": [
                         item.log_dict(include_records=True) for item in executions
                     ],
@@ -415,9 +492,12 @@ class GraphSearchService:
                         len(item.records) for item in executions
                     ),
                     "raw_evidence": [item.model_dump() for item in raw_evidence],
-                    "reranked_evidence": [
-                        item.model_dump() for item in reranked.evidence
-                    ],
+                    "reranking": self._reranking_log(
+                        raw_evidence,
+                        reranked,
+                        details,
+                        plan,
+                    ),
                     "details": details,
                     "response": result.model_dump(exclude_none=True),
                 }
@@ -435,6 +515,20 @@ class GraphSearchService:
                         item.model_dump() for item in candidates
                     ],
                     "retrieval_plan": plan.model_dump() if plan else None,
+                    "entity_retrievals": (
+                        self._entity_retrieval_log(details, plan)
+                        if plan
+                        else {
+                            "entity_mentions": (
+                                details.get("semantic_extraction") or {}
+                            ).get("entity_mentions", []),
+                            "candidate_groups": details.get(
+                                "entity_candidate_groups",
+                                {},
+                            ),
+                            "linked_entities": [],
+                        }
+                    ),
                     "executed_queries": [
                         item.log_dict(include_records=True) for item in executions
                     ],

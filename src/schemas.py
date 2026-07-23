@@ -9,18 +9,24 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class QueryScope(str, Enum):
+    """图查询范围：单实体邻域、双实体关系/路径或不支持。"""
+
     ENTITY_NEIGHBORHOOD = "entity_neighborhood"
     ENTITY_PAIR = "entity_pair"
     UNSUPPORTED = "unsupported"
 
 
 class EvidenceKind(str, Enum):
+    """统一证据类型：节点、显式关系或有限路径。"""
+
     NODE = "node"
     EXPLICIT_RELATION = "explicit_relation"
     PATH = "path"
 
 
 class EntityCandidate(BaseModel):
+    """一个实体提及从 ChromaDB 召回的真实节点候选。"""
+
     text: str
     canonical_name: str
     entity_id: str
@@ -32,6 +38,8 @@ class EntityCandidate(BaseModel):
 
 
 class SemanticExtraction(BaseModel):
+    """LLM 从用户原问题中抽取的实体提及、关系提及和关键词。"""
+
     supported: bool
     entity_mentions: list[str] = Field(default_factory=list, max_length=2)
     relation_mentions: list[str] = Field(default_factory=list, max_length=8)
@@ -41,6 +49,8 @@ class SemanticExtraction(BaseModel):
 
 
 class EntitySelection(BaseModel):
+    """实体提及通过向量检索后绑定的真实 Neo4j 查询锚点。"""
+
     mention: str
     canonical_name: str
     entity_id: str
@@ -50,6 +60,8 @@ class EntitySelection(BaseModel):
 
 
 class RetrievalPlan(BaseModel):
+    """服务端生成的受约束图检索计划，不包含任何自由 Cypher。"""
+
     supported: bool
     entities: list[EntitySelection] = Field(default_factory=list, max_length=2)
     relation_hints: list[str] = Field(default_factory=list)
@@ -75,6 +87,8 @@ class RetrievalPlan(BaseModel):
 
 
 class RelationDefinition(BaseModel):
+    """一种真实 Neo4j 关系及其方向、别名和业务解释。"""
+
     canonical_relation: str
     source_labels: list[str]
     target_labels: list[str]
@@ -83,6 +97,8 @@ class RelationDefinition(BaseModel):
 
 
 class GraphEntity(BaseModel):
+    """Evidence 中 JSON 安全的节点摘要和完整业务属性。"""
+
     entity_id: str = ""
     name: str = ""
     label: str = ""
@@ -92,6 +108,8 @@ class GraphEntity(BaseModel):
 
 
 class Evidence(BaseModel):
+    """由 Neo4j 原始记录转换得到、可排序和交付 Dify 的证据。"""
+
     evidence_id: str
     kind: EvidenceKind
     text: str
@@ -110,6 +128,8 @@ class Evidence(BaseModel):
 
 
 class RerankResult(BaseModel):
+    """Evidence 重排后的列表、数量及截断状态。"""
+
     evidence: list[Evidence]
     original_evidence_count: int
     returned_evidence_count: int
@@ -118,6 +138,8 @@ class RerankResult(BaseModel):
 
 
 class QueryRequest(BaseModel):
+    """图检索接口请求；query 是当前唯一业务必填字段。"""
+
     query: str
     session_id: str | None = None
 
@@ -137,6 +159,8 @@ class QueryRequest(BaseModel):
 
 
 class RetrievalPlanResult(BaseModel):
+    """仅执行语义抽取和实体链接时返回的调试结果。"""
+
     request_id: str
     question: str
     supported: bool
@@ -147,6 +171,8 @@ class RetrievalPlanResult(BaseModel):
 
 
 class GraphSearchResult(BaseModel):
+    """完整图检索接口返回，包含计划、Evidence 和执行状态。"""
+
     request_id: str
     question: str
     supported: bool
