@@ -1,0 +1,31 @@
+[project]
+name = "semantic-graph-query"
+version = "0.1.0"
+description = "Entity-anchored semantic retrieval for a geohazard Neo4j knowledge graph"
+requires-python = ">=3.11"
+dependencies = [
+    "chromadb==0.5.23",
+    "fastapi",
+    "langchain-openai",
+    "neo4j",
+    "pydantic>=2",
+    "python-dotenv",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
