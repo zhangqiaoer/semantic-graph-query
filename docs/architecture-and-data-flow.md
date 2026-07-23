@@ -2,17 +2,18 @@
 
 ## 1. 项目定位
 
-本服务以真实图实体为硬锚点，不让 LLM 生成 Cypher。Neo4j 负责返回真实知识，Embedding 负责实体召回和证据排序，LLM 只负责从候选中选择实体并提取关系提示。
+本服务以真实图实体为硬锚点，不让 LLM 生成 Cypher。LLM 先抽取问题中的实体提及和自然语言关系提及，Embedding 再把实体提及链接到真实节点。Neo4j 负责返回真实知识，Embedding 同时负责证据排序。
 
 ## 2. 在线查询链路
 
 ```text
 POST /api/graph-search
   -> Pydantic 校验 query
-  -> bge-m3 生成问题向量
-  -> ChromaDB 召回实体候选
-  -> LLM 生成候选约束的 RetrievalPlan 草稿
-  -> 服务端解析并校验 RetrievalPlan
+  -> LLM 抽取实体提及、关系提及和关键词
+  -> bge-m3 生成问题向量和各实体提及向量
+  -> ChromaDB 分别召回每个实体提及的候选
+  -> 每个实体提及链接到最高分真实节点
+  -> 服务端标准化关系并生成 RetrievalPlan
   -> 按 entity_id 执行固定只读 Cypher
   -> Neo4j records 转换为 Evidence
   -> 使用同一问题向量对 Evidence 语义重排

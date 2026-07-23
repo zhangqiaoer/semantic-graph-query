@@ -1,4 +1,4 @@
-"""Bind an LLM draft to retrieved entities and real relationship definitions."""
+"""Build a RetrievalPlan from extracted mentions linked to real entities."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from src.schemas import (
     EntitySelection,
     QueryScope,
     RetrievalPlan,
-    RetrievalPlanDraft,
+    SemanticExtraction,
 )
 
 
@@ -26,30 +26,27 @@ def unsupported_plan(reason: str) -> RetrievalPlan:
 
 
 def validate_retrieval_plan(
-    draft: RetrievalPlanDraft,
-    candidates: list[EntityCandidate],
+    extraction: SemanticExtraction,
+    linked_entities: list[tuple[str, EntityCandidate]],
     resolver: RelationResolver,
 ) -> RetrievalPlan:
-    if not draft.supported:
+    if not extraction.supported:
         return unsupported_plan(
-            draft.reason or "未能从当前知识图谱中识别出可靠的查询实体"
+            extraction.reason or "未能从当前知识图谱中识别出可靠的查询实体"
         )
 
-    candidate_map = {
-        item.entity_id: item
-        for item in candidates
-        if item.score >= Config.ENTITY_RETRIEVAL_MIN_SCORE
-    }
     entities: list[EntitySelection] = []
     seen: set[str] = set()
-    for selected in draft.entities:
-        candidate = candidate_map.get(selected.entity_id)
-        if candidate is None or selected.entity_id in seen:
+    for mention, candidate in linked_entities:
+        if (
+            candidate.score < Config.ENTITY_RETRIEVAL_MIN_SCORE
+            or candidate.entity_id in seen
+        ):
             continue
-        seen.add(selected.entity_id)
+        seen.add(candidate.entity_id)
         entities.append(
             EntitySelection(
-                mention=selected.mention.strip() or candidate.text,
+                mention=mention.strip() or candidate.text,
                 canonical_name=candidate.canonical_name,
                 entity_id=candidate.entity_id,
                 label=candidate.label,
@@ -63,14 +60,16 @@ def validate_retrieval_plan(
     if not entities:
         return unsupported_plan("未能从当前知识图谱中识别出可靠的查询实体")
 
-    canonical_hints, unresolved_hints = resolver.resolve(draft.relation_hints)
-    keywords = list(dict.fromkeys([*draft.keywords, *unresolved_hints]))
+    canonical_hints, unresolved_hints = resolver.resolve(
+        extraction.relation_mentions
+    )
+    keywords = list(dict.fromkeys([*extraction.keywords, *unresolved_hints]))
     if len(entities) == 1:
         scope = QueryScope.ENTITY_NEIGHBORHOOD
         max_hops = 1
     else:
         scope = QueryScope.ENTITY_PAIR
-        max_hops = min(draft.max_hops, Config.GRAPH_MAX_HOPS)
+        max_hops = min(extraction.max_hops, Config.GRAPH_MAX_HOPS)
 
     return RetrievalPlan(
         supported=True,
@@ -81,4 +80,3 @@ def validate_retrieval_plan(
         max_hops=max_hops,
         reason=None,
     )
-

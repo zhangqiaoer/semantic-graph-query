@@ -45,7 +45,6 @@ EMBED_TIMEOUT_SECONDS=15
 ## 4. ChromaDB 与实体召回
 
 ```env
-RETRIEVER_BACKEND=chroma
 CHROMADB_PATH=chromadb_data
 CHROMADB_ENTITY_COLLECTION=semantic_graph_entities
 CHROMADB_SEED_ON_START=false

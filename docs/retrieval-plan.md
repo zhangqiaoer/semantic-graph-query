@@ -1,58 +1,70 @@
 # RetrievalPlan 设计
 
-## 1. 定位
+## 1. 语义抽取与 RetrievalPlan 的区别
 
-RetrievalPlan 只描述“围绕哪些真实实体取图”和“用户关心哪些关系”，不描述具体 Cypher。
-
-## 2. 安全边界
-
-LLM 看到实体候选后，只能返回：
+LLM 输出的是 `SemanticExtraction`：
 
 ```text
-mention
-entity_id
-relation_hints
+entity_mentions
+relation_mentions
 keywords
-query_scope
 max_hops
 ```
 
-LLM 不提供可信的：
+服务端在实体链接和关系标准化后生成 `RetrievalPlan`。LLM 不直接生成最终 RetrievalPlan。
+
+## 2. 实体链接
+
+每个 `entity_mention` 单独生成向量并查询 ChromaDB：
+
+```text
+用户实体原文
+  -> 候选实体列表
+  -> Top-1 且达到最低分数
+  -> EntitySelection
+```
+
+`EntitySelection` 中的以下字段均来自真实候选：
 
 ```text
 canonical_name
+entity_id
 label
 entity_type
 score
 ```
 
-这些字段全部由服务端从候选记录复制。
+LLM 只提供 `mention`。
 
-## 3. 候选绑定
+## 3. 关系标准化
 
-如果模型返回的 `entity_id`：
+`relation_mentions` 是用户原文关系表达。`RelationResolver` 根据 `relation_definitions.json` 执行别名映射：
 
-- 不在候选中；
-- 召回分数低于配置阈值；
-- 重复；
+```text
+诱发 -> 可能诱发
+引起 -> 可能导致（取决于关系定义匹配）
+```
 
-该选择将被拒绝。最终没有可靠实体时返回 `supported=false`，不会回退到模糊数据库查询。
+能够映射的结果进入 `relation_hints`；不能映射的原词进入 `keywords`。关系提示只参与 Evidence 排序，不直接拼接 Cypher。
 
 ## 4. 查询范围
 
-- 一个实体：`entity_neighborhood`，强制 `max_hops=1`；
-- 两个实体：`entity_pair`；
-- 没有实体：`unsupported`。
+- 链接到一个实体：`entity_neighborhood`，强制 `max_hops=1`；
+- 链接到两个不同实体：`entity_pair`；
+- 没有实体达到阈值：`unsupported`。
 
-第一版最多选择两个实体。
+一个实体加一个关系提示是合法计划。例如“哪些因素可能诱发滑坡”只需要“滑坡”作为图查询锚点。
 
-## 5. 关系提示
+## 5. 安全边界
 
-标准关系来自：
+以下内容不由模型控制：
 
-```text
-data/input/relation_definitions.json
-```
+- `entity_id`；
+- Neo4j Label；
+- Cypher；
+- 查询参数；
+- `project_key`；
+- 邻域和路径 LIMIT；
+- 单实体查询范围。
 
-能够映射的提示转成真实标准关系；无法映射的原词进入 `keywords`，只用于 Evidence 排序，不会进入 Cypher。
-
+无可靠实体时返回 `supported=false`，不会回退到名称模糊查询或自由 Text-to-Cypher。

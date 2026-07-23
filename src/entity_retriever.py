@@ -1,12 +1,10 @@
-"""Entity retrieval backed by ChromaDB in production and memory in tests."""
+"""Entity retrieval backed by a persistent ChromaDB collection."""
 
 from __future__ import annotations
 
 import json
-import math
 import urllib.request
 from pathlib import Path
-from threading import RLock
 from typing import Protocol
 
 from src.config import Config
@@ -47,15 +45,6 @@ class EmbeddingClient:
                 f"Embedding dimension does not match {self.expected_dimension}"
             )
         return vectors
-
-
-def cosine_similarity(left: list[float], right: list[float]) -> float:
-    dot = sum(a * b for a, b in zip(left, right))
-    left_norm = math.sqrt(sum(value * value for value in left))
-    right_norm = math.sqrt(sum(value * value for value in right))
-    if not left_norm or not right_norm:
-        return 0.0
-    return dot / (left_norm * right_norm)
 
 
 class EntityRetriever(Protocol):
@@ -195,56 +184,5 @@ class ChromaEntityRetriever:
         self.client = None
 
 
-class MemoryEntityRetriever:
-    backend = "memory"
-
-    def __init__(
-        self,
-        embedding: EmbeddingClient,
-        records: list[dict] | None = None,
-    ) -> None:
-        self.embedding = embedding
-        self.records = records or _entity_records(resolve_path(Config.ENTITY_DICT_PATH))
-        self._vectors: list[list[float]] | None = None
-        self._lock = RLock()
-
-    def _ensure_vectors(self) -> None:
-        with self._lock:
-            if self._vectors is None:
-                self._vectors = self.embedding.embed(
-                    [str(item["text"]) for item in self.records]
-                )
-
-    def retrieve(
-        self, question: str, query_embedding: list[float] | None = None
-    ) -> list[EntityCandidate]:
-        self._ensure_vectors()
-        vector = query_embedding or self.embedding.embed([question])[0]
-        candidates = [
-            _candidate(item, cosine_similarity(vector, item_vector))
-            for item, item_vector in zip(self.records, self._vectors or [])
-        ]
-        candidates = [
-            item
-            for item in candidates
-            if item.score >= Config.ENTITY_RETRIEVAL_MIN_SCORE
-        ]
-        return _deduplicate(candidates)
-
-    def count(self) -> int:
-        return len(self.records)
-
-    def labels(self) -> list[str]:
-        return sorted({str(item.get("label", "")) for item in self.records})
-
-    def close(self) -> None:
-        self._vectors = None
-
-
 def create_entity_retriever(embedding: EmbeddingClient) -> EntityRetriever:
-    if Config.RETRIEVER_BACKEND == "chroma":
-        return ChromaEntityRetriever(embedding)
-    if Config.RETRIEVER_BACKEND == "memory":
-        return MemoryEntityRetriever(embedding)
-    raise ValueError("RETRIEVER_BACKEND must be chroma or memory")
-
+    return ChromaEntityRetriever(embedding)

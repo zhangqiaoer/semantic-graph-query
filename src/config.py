@@ -51,7 +51,6 @@ class Config:
     EMBEDDING_TIMEOUT_SECONDS = _float("EMBED_TIMEOUT_SECONDS", 15.0, 0.1)
 
     # Entity retrieval
-    RETRIEVER_BACKEND = os.getenv("RETRIEVER_BACKEND", "chroma").strip().lower()
     CHROMADB_PATH = os.getenv("CHROMADB_PATH", "chromadb_data")
     CHROMADB_ENTITY_COLLECTION = os.getenv(
         "CHROMADB_ENTITY_COLLECTION", "semantic_graph_entities"
@@ -112,8 +111,6 @@ class Config:
             raise EnvironmentError(
                 "Missing required configuration: " + ", ".join(missing)
             )
-        if cls.RETRIEVER_BACKEND not in {"chroma", "memory"}:
-            raise ValueError("RETRIEVER_BACKEND must be chroma or memory")
         weights = [
             cls.SEMANTIC_SCORE_WEIGHT,
             cls.ENTITY_SCORE_WEIGHT,
@@ -122,4 +119,3 @@ class Config:
         ]
         if sum(weights) <= 0:
             raise ValueError("At least one evidence score weight must be positive")
-

@@ -12,7 +12,7 @@ class FakeEmbedding:
 
 
 class FakeRetriever:
-    backend = "memory"
+    backend = "chroma"
 
     def __init__(self):
         self.items = {
@@ -55,34 +55,27 @@ class FakeRetriever:
 class FakePlanner:
     model_name = "fake-planner"
 
-    def create_plan(self, question, candidates, relation_definitions):
-        entities = []
+    def extract_semantics(self, question, relation_definitions):
+        mentions = []
         if "地下水" in question:
-            entities.append({"mention": "地下水", "entity_id": "环境-031"})
+            mentions.append("地下水")
         if "滑坡" in question:
-            entities.append({"mention": "滑坡", "entity_id": "灾害-003"})
-        relation_hints = []
+            mentions.append("滑坡")
+        relation_mentions = []
         if "诱发" in question:
-            relation_hints = ["可能诱发"]
+            relation_mentions = ["诱发"]
         if "导致" in question:
-            relation_hints = ["可能导致"]
+            relation_mentions = ["导致"]
         if "关系" in question:
-            relation_hints = ["受……影响"]
+            relation_mentions = ["关系"]
         return json.dumps(
             {
-                "supported": bool(entities),
-                "entities": entities,
-                "relation_hints": relation_hints,
+                "supported": bool(mentions),
+                "entity_mentions": mentions,
+                "relation_mentions": relation_mentions,
                 "keywords": ["因素"] if "因素" in question else [],
-                "query_scope": (
-                    "entity_pair"
-                    if len(entities) == 2
-                    else "entity_neighborhood"
-                    if entities
-                    else "unsupported"
-                ),
-                "max_hops": 3 if len(entities) == 2 else 1,
-                "reason": None if entities else "无实体",
+                "max_hops": 3 if len(mentions) == 2 else 1,
+                "reason": None if mentions else "无实体",
             },
             ensure_ascii=False,
         )
@@ -213,4 +206,3 @@ def test_two_entities_use_direct_relation_without_path():
     result = _service().search("地下水和滑坡有什么关系？", "request-4")
     assert result.retrieval_plan.query_scope.value == "entity_pair"
     assert any(item.relation_type == "受……影响" for item in result.evidence)
-

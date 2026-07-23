@@ -23,7 +23,7 @@ from src.llm_client import (
 )
 from src.logger import SearchResultLogger
 from src.relation_resolver import RelationResolver
-from src.retrieval_plan_parser import parse_retrieval_plan
+from src.retrieval_plan_parser import parse_semantic_extraction
 from src.retrieval_plan_validator import (
     unsupported_plan,
     validate_retrieval_plan,
@@ -80,37 +80,13 @@ class GraphSearchService:
         question: str,
     ) -> tuple[RetrievalPlan, list, list[float], dict[str, Any]]:
         timings: dict[str, Any] = {}
-        started = time.perf_counter()
-        query_embedding = self.embedding.embed([question])[0]
-        timings["question_embedding_ms"] = round(
-            (time.perf_counter() - started) * 1000, 2
-        )
-
-        retrieval_started = time.perf_counter()
-        candidates = self.entity_retriever.retrieve(question, query_embedding)
-        timings["entity_retrieval_ms"] = round(
-            (time.perf_counter() - retrieval_started) * 1000, 2
-        )
-        if not candidates:
-            return (
-                unsupported_plan("未能从当前知识图谱中识别出可靠的查询实体"),
-                [],
-                query_embedding,
-                {
-                    **timings,
-                    "planner_model": None,
-                    "planner_raw": None,
-                    "planner_fallback_used": False,
-                },
-            )
-
         relation_text = self.relation_resolver.prompt_text()
         planner_started = time.perf_counter()
         fallback_used = False
         model_name = self.planner.model_name
         try:
-            raw = self.planner.create_plan(question, candidates, relation_text)
-            draft = parse_retrieval_plan(raw)
+            raw = self.planner.extract_semantics(question, relation_text)
+            extraction = parse_semantic_extraction(raw)
         except Exception as primary_error:
             if self.backup_planner is None:
                 raise
@@ -121,25 +97,79 @@ class GraphSearchService:
             )
             fallback_used = True
             model_name = self.backup_planner.model_name
-            raw = self.backup_planner.create_plan(question, candidates, relation_text)
-            draft = parse_retrieval_plan(raw)
+            raw = self.backup_planner.extract_semantics(question, relation_text)
+            extraction = parse_semantic_extraction(raw)
         timings["planner_ms"] = round(
             (time.perf_counter() - planner_started) * 1000, 2
         )
+
+        if not extraction.supported or not extraction.entity_mentions:
+            return (
+                unsupported_plan(
+                    extraction.reason
+                    or "未能从当前知识图谱中识别出可靠的查询实体"
+                ),
+                [],
+                [],
+                {
+                    **timings,
+                    "planner_model": model_name,
+                    "semantic_extraction_raw": raw,
+                    "semantic_extraction": extraction.model_dump(),
+                    "planner_fallback_used": fallback_used,
+                },
+            )
+
+        embedding_started = time.perf_counter()
+        embedding_inputs = [question, *extraction.entity_mentions]
+        vectors = self.embedding.embed(embedding_inputs)
+        query_embedding = vectors[0]
+        mention_vectors = vectors[1:]
+        timings["question_and_mentions_embedding_ms"] = round(
+            (time.perf_counter() - embedding_started) * 1000, 2
+        )
+
+        retrieval_started = time.perf_counter()
+        linked_entities = []
+        all_candidates = []
+        candidate_groups: dict[str, list[dict[str, Any]]] = {}
+        seen_candidates: set[str] = set()
+        for mention, mention_vector in zip(
+            extraction.entity_mentions,
+            mention_vectors,
+        ):
+            mention_candidates = self.entity_retriever.retrieve(
+                mention,
+                mention_vector,
+            )
+            candidate_groups[mention] = [
+                item.model_dump() for item in mention_candidates
+            ]
+            if mention_candidates:
+                linked_entities.append((mention, mention_candidates[0]))
+            for candidate in mention_candidates:
+                if candidate.entity_id not in seen_candidates:
+                    seen_candidates.add(candidate.entity_id)
+                    all_candidates.append(candidate)
+        timings["entity_retrieval_ms"] = round(
+            (time.perf_counter() - retrieval_started) * 1000, 2
+        )
         plan = validate_retrieval_plan(
-            draft,
-            candidates,
+            extraction,
+            linked_entities,
             self.relation_resolver,
         )
         return (
             plan,
-            candidates,
+            all_candidates,
             query_embedding,
             {
                 **timings,
                 "planner_model": model_name,
-                "planner_raw": raw,
+                "semantic_extraction_raw": raw,
+                "semantic_extraction": extraction.model_dump(),
                 "planner_fallback_used": fallback_used,
+                "entity_candidate_groups": candidate_groups,
             },
         )
 
@@ -473,4 +503,3 @@ def close_graph_search_service() -> None:
         if _SERVICE is not None:
             _SERVICE.close()
             _SERVICE = None
-

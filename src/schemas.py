@@ -31,17 +31,11 @@ class EntityCandidate(BaseModel):
     score: float = Field(ge=-1.0, le=1.0)
 
 
-class DraftEntitySelection(BaseModel):
-    mention: str
-    entity_id: str
-
-
-class RetrievalPlanDraft(BaseModel):
+class SemanticExtraction(BaseModel):
     supported: bool
-    entities: list[DraftEntitySelection] = Field(default_factory=list, max_length=2)
-    relation_hints: list[str] = Field(default_factory=list, max_length=8)
+    entity_mentions: list[str] = Field(default_factory=list, max_length=2)
+    relation_mentions: list[str] = Field(default_factory=list, max_length=8)
     keywords: list[str] = Field(default_factory=list, max_length=12)
-    query_scope: QueryScope
     max_hops: Literal[1, 2, 3] = 1
     reason: str | None = None
 

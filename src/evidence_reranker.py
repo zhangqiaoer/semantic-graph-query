@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+import math
+
 from src.config import Config
-from src.entity_retriever import EmbeddingClient, cosine_similarity
+from src.entity_retriever import EmbeddingClient
 from src.schemas import Evidence, EvidenceKind, RerankResult, RetrievalPlan
+
+
+def cosine_similarity(left: list[float], right: list[float]) -> float:
+    dot = sum(a * b for a, b in zip(left, right))
+    left_norm = math.sqrt(sum(value * value for value in left))
+    right_norm = math.sqrt(sum(value * value for value in right))
+    if not left_norm or not right_norm:
+        return 0.0
+    return dot / (left_norm * right_norm)
 
 
 class EvidenceReranker:
@@ -109,4 +120,3 @@ class EvidenceReranker:
             rerank_used=True,
             truncated=truncated,
         )
-

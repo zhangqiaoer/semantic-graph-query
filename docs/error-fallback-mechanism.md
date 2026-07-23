@@ -30,9 +30,9 @@
 仅以下步骤有模型主备切换：
 
 ```text
-主模型 create_plan + JSON 解析
+主模型 extract_semantics + JSON 解析
   -> 失败
-  -> 备用模型 create_plan + JSON 解析
+  -> 备用模型 extract_semantics + JSON 解析
 ```
 
 备用模型配置不完整时不会创建备用客户端。是否发生切换会记录：

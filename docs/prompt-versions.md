@@ -1,4 +1,4 @@
-# RetrievalPlan 提示词与版本
+# 语义抽取提示词与版本
 
 ## 1. 提示词定位
 
@@ -6,83 +6,132 @@
 
 ```text
 src/llm_client.py
-OpenAIPlannerLLM.create_plan()
+OpenAIPlannerLLM.extract_semantics()
 ```
 
-它只生成 RetrievalPlan 草稿，不回答用户问题、不生成 Cypher、不决定数据库字段。
+它只从用户原问题中抽取：
 
-## 2. 提示词输入
+- 已明确出现的实体提及；
+- 自然语言关系提及；
+- 描述未知答案类型或查询重点的关键词；
+- 双实体问题是否允许有限路径。
 
-每次调用动态注入：
+它不回答问题、不生成 Cypher，也不输出 `entity_id` 和 Label。
 
-- 用户原始问题；
-- ChromaDB 召回的实体候选；
-- 每个候选的 `text/canonical_name/entity_id/label/entity_type/score`；
-- `relation_definitions.json` 中的真实关系定义。
+## 2. 实体定义
 
-不会注入 Neo4j 密码、Embedding Key、数据库内部 ID 或全量图数据。
+实体是用户问题中已经明确出现、可作为知识图谱查询锚点的具体概念或对象，例如：
 
-## 3. 提示词输出
+```text
+滑坡
+地下水
+抗滑桩
+地质灾害气象风险预警
+```
 
-模型只应输出一个 JSON 对象：
+抽取规则：
+
+1. 保留用户原始表达，不提前标准化；
+2. 最多抽取两个；
+3. 不把疑问词指向的未知答案当成已知实体；
+4. 不创造用户没有提到的实体；
+5. 不输出数据库 ID、Label 或属性条件。
+
+示例：
+
+```text
+问题：哪些因素可能诱发滑坡？
+实体提及：["滑坡"]
+```
+
+“因素”是等待 Neo4j 返回的未知端类型，不是某个已知实体。
+
+## 3. 关系定义
+
+关系是用户描述实体之间联系的自然语言谓词、动作或语义约束，例如：
+
+```text
+诱发
+导致
+影响
+适用于
+属于
+用于查明
+```
+
+关系提及不要求问题中有两个明确实体：
+
+```text
+哪些因素可能诱发滑坡？
+```
+
+已知实体是“滑坡”，关系提及是“诱发”，关系另一端是待查询的未知因素节点。服务围绕“滑坡”查询一跳邻域，再用标准关系“可能诱发”对证据加权。
+
+LLM 应保留用户自然语言关系表达。后端 `RelationResolver` 再把它映射到真实 Neo4j 关系；无法映射的表达只进入关键词，不会变成 Cypher 关系类型。
+
+## 4. v2.0（当前版本）
+
+调用顺序：
+
+```text
+LLM 语义抽取
+  -> entity_mentions 分别做向量检索
+  -> 链接真实节点
+  -> 服务端构造 RetrievalPlan
+```
+
+输出结构：
 
 ```json
 {
   "supported": true,
-  "entities": [
-    {
-      "mention": "滑坡",
-      "entity_id": "灾害-003"
-    }
-  ],
-  "relation_hints": ["可能诱发"],
-  "keywords": ["因素", "诱发", "滑坡"],
-  "query_scope": "entity_neighborhood",
+  "entity_mentions": ["滑坡"],
+  "relation_mentions": ["诱发"],
+  "keywords": ["因素"],
   "max_hops": 1,
   "reason": null
 }
 ```
 
-`canonical_name`、`label`、`entity_type` 和 `score` 不信任模型输出，由服务端根据本次候选补齐。
-
-## 4. v1.0（当前版本）
-
 核心纪律：
 
-1. 最多选择两个实体；
-2. 只能选择候选中真实存在的 `entity_id`；
-3. 不得创建或修改实体、Label 和 ID；
-4. 低相似候选不能强行选择；
-5. 关系优先映射到真实标准关系；
-6. 单实体固定 `entity_neighborhood/max_hops=1`；
-7. 双实体使用 `entity_pair`，最多三跳；
-8. 无可靠实体使用 `unsupported`；
-9. 只输出 JSON；
-10. 禁止输出 Cypher。
+1. 实体与关系分开抽取；
+2. 实体只取用户明确出现的原文；
+3. 未知答案不是已知实体；
+4. 关系允许只有一个已知实体；
+5. 关系提及不直接进入 Cypher；
+6. 两个明确实体才允许 `max_hops` 大于 1；
+7. 只输出 JSON；
+8. 禁止输出 Cypher。
 
-## 5. 提示词之后的程序校验
+## 5. v1.0（历史版本）
 
-提示词不是唯一安全措施。模型输出还要经过：
+旧流程先用用户完整问题召回实体候选，再让 LLM 从候选中选择 `entity_id` 并生成 RetrievalPlan 草稿。
+
+该版本已停用，原因是完整问题向量同时包含实体、关系和疑问词，容易影响实体锚点召回；并且实体识别与候选选择混在同一个提示词阶段，职责不够清晰。
+
+## 6. 程序校验
+
+提示词之后仍有程序约束：
 
 ```text
-parse_retrieval_plan
-  -> Pydantic 结构校验
-  -> validate_retrieval_plan
-  -> entity_id 与候选集合绑定
-  -> 关系标准化
-  -> query_scope/max_hops 强制修正
+parse_semantic_extraction
+  -> Pydantic 校验
+  -> 每个 entity mention 独立向量检索
+  -> Top-1 候选必须达到分数阈值
+  -> entity_id 去重
+  -> RelationResolver 标准化关系
+  -> 服务端决定 query_scope/max_hops
 ```
 
-因此即使模型违反提示词，也不能把任意实体或 Cypher送入 Neo4j。
+因此模型不能直接控制数据库节点或查询语句。
 
-## 6. 修改和版本记录约定
+## 7. 修改和版本记录
 
-修改提示词时必须：
+修改提示词必须：
 
-1. 在本文件新增版本小节，不覆盖旧版本说明；
-2. 说明修改原因、规则变化和预期影响；
-3. 更新或新增 RetrievalPlan 测试；
-4. 运行 Ruff、Pytest 和至少一个真实接口问题；
+1. 在本文件新增版本说明；
+2. 说明实体或关系定义是否变化；
+3. 更新语义抽取及 RetrievalPlan 测试；
+4. 运行 Ruff、Pytest 和真实接口问题；
 5. 单独 Git commit。
-
-当前实现尚未把 prompt version 写入响应或日志。后续如频繁调优，建议增加 `PLANNER_PROMPT_VERSION`，随每次请求落日志。
