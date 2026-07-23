@@ -47,8 +47,17 @@ semantic-graph-query/
 │   ├── entity_dict.jsonl
 │   └── relation_definitions.json
 ├── docs/
+│   ├── README.md
+│   ├── architecture-and-data-flow.md
+│   ├── api-and-dify-contract.md
+│   ├── configuration.md
+│   ├── development-workflow.md
+│   ├── entity-retrieval.md
 │   ├── evidence-and-reranking.md
+│   ├── error-fallback-mechanism.md
 │   ├── general-cypher-queries.md
+│   ├── logging-and-audit.md
+│   ├── prompt-versions.md
 │   └── retrieval-plan.md
 ├── scripts/
 │   ├── run-dev.sh
@@ -231,6 +240,21 @@ Dify 接口默认不返回上述调试内容。开发时可设置：
 API_INCLUDE_DEBUG=true
 ```
 
+## 详细文档
+
+完整链路说明统一收录在 [`docs/README.md`](docs/README.md)，包括：
+
+- 架构与在线/离线流程；
+- 实体向量检索；
+- RetrievalPlan 提示词和版本；
+- 固定 Cypher；
+- Evidence 与重排；
+- 错误兜底；
+- 日志审计；
+- 配置；
+- Dify 接口契约；
+- Git 提交规范。
+
 ## 测试
 
 ```bash
@@ -251,4 +275,3 @@ docker compose config
 - 生产数据库应使用只读账号；
 - 不使用 Neo4j 内部 element ID 作为业务条件；
 - 不根据 `parent_category` 写边或推断边。
-
