@@ -57,37 +57,37 @@ class GraphSearchService:
     ) -> None:
         if validate_config:
             Config.validate()
-        self.embedding = embedding or EmbeddingClient()
+        self.embedding = embedding or EmbeddingClient()#实例化config中的嵌入模型
         self.entity_retriever = entity_retriever or create_entity_retriever(
             self.embedding
-        )
+        )#实例化加载实体向量库
         self.relation_resolver = relation_resolver or RelationResolver(
             Config.RELATION_DEFINITIONS_PATH
-        )
-        self.planner = planner or create_primary_planner()
-        self.backup_planner = (
+        )#实例化加载文件中的关系记录，映射到规定的关系shcema
+        self.planner = planner or create_primary_planner()#实例化config中的llm，创建ChatOpenAI对象
+        self.backup_planner = (#实例化config中备用的llm，创建ChatOpenAI对象
             backup_planner
             if backup_planner is not None
             else create_backup_planner()
         )
-        self.repository = repository or GraphRepository()
-        self.evidence_builder = GraphEvidenceBuilder()
-        self.reranker = EvidenceReranker(self.embedding)
-        self.result_logger = result_logger or SearchResultLogger()
+        self.repository = repository or GraphRepository()#实例化加载图数据库
+        self.evidence_builder = GraphEvidenceBuilder()#创建evidence对象
+        self.reranker = EvidenceReranker(self.embedding)#实例化证据重排序，用的跟前面一样的embedding模型
+        self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
 
     def _plan(
         self,
         question: str,
     ) -> tuple[RetrievalPlan, list, list[float], dict[str, Any]]:
         timings: dict[str, Any] = {}
-        relation_text = self.relation_resolver.prompt_text()
+        relation_text = self.relation_resolver.prompt_text()#抽出关系，及其常见表达
         planner_started = time.perf_counter()
         fallback_used = False
         model_name = self.planner.model_name
         try:
-            raw = self.planner.extract_semantics(question, relation_text)
-            extraction = parse_semantic_extraction(raw)
-        except Exception as primary_error:
+            raw = self.planner.extract_semantics(question, relation_text)#调用llm 进行用户问题的实体 关系 抽取
+            extraction = parse_semantic_extraction(raw)#将原始回答转为SemanticExtraction格式
+        except Exception as primary_error:#备用模型兜底
             if self.backup_planner is None:
                 raise
             logger.warning(
@@ -103,7 +103,7 @@ class GraphSearchService:
             (time.perf_counter() - planner_started) * 1000, 2
         )
 
-        if not extraction.supported or not extraction.entity_mentions:
+        if not extraction.supported or not extraction.entities:#提取的结果中没有实体
             return (
                 unsupported_plan(
                     extraction.reason
@@ -121,11 +121,11 @@ class GraphSearchService:
             )
 
         embedding_started = time.perf_counter()
-        embedding_inputs = [question, *extraction.entity_mentions]
-        vectors = self.embedding.embed(embedding_inputs)
+        embedding_inputs = [question, *extraction.entities]
+        vectors = self.embedding.embed(embedding_inputs)#对用户问题 和抽取出来的实体 进行向量化
         query_embedding = vectors[0]
-        mention_vectors = vectors[1:]
-        timings["question_and_mentions_embedding_ms"] = round(
+        entity_vectors = vectors[1:]
+        timings["question_and_entities_embedding_ms"] = round(
             (time.perf_counter() - embedding_started) * 1000, 2
         )
 
@@ -134,20 +134,20 @@ class GraphSearchService:
         all_candidates = []
         candidate_groups: dict[str, list[dict[str, Any]]] = {}
         seen_candidates: set[str] = set()
-        for mention, mention_vector in zip(
-            extraction.entity_mentions,
-            mention_vectors,
+        for entity, entity_vector in zip(#实体和实体向量
+            extraction.entities,
+            entity_vectors,
         ):
-            mention_candidates = self.entity_retriever.retrieve(
-                mention,
-                mention_vector,
+            entity_candidates = self.entity_retriever.retrieve(
+                entity,
+                entity_vector,
             )
-            candidate_groups[mention] = [
-                item.model_dump() for item in mention_candidates
+            candidate_groups[entity] = [
+                item.model_dump() for item in entity_candidates
             ]
-            if mention_candidates:
-                linked_entities.append((mention, mention_candidates[0]))
-            for candidate in mention_candidates:
+            if entity_candidates:
+                linked_entities.append((entity, entity_candidates[0]))
+            for candidate in entity_candidates:
                 if candidate.entity_id not in seen_candidates:
                     seen_candidates.add(candidate.entity_id)
                     all_candidates.append(candidate)
@@ -255,7 +255,7 @@ class GraphSearchService:
     ) -> dict[str, Any]:
         extraction = details.get("semantic_extraction") or {}
         return {
-            "entity_mentions": extraction.get("entity_mentions", []),
+            "entities": extraction.get("entities", []),
             "candidate_groups": details.get("entity_candidate_groups", {}),
             "linked_entities": [
                 entity.model_dump() for entity in plan.entities
@@ -519,9 +519,9 @@ class GraphSearchService:
                         self._entity_retrieval_log(details, plan)
                         if plan
                         else {
-                            "entity_mentions": (
+                            "entities": (
                                 details.get("semantic_extraction") or {}
-                            ).get("entity_mentions", []),
+                            ).get("entities", []),
                             "candidate_groups": details.get(
                                 "entity_candidate_groups",
                                 {},

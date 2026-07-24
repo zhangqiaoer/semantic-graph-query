@@ -1,4 +1,4 @@
-"""Build a RetrievalPlan from extracted mentions linked to real entities."""
+"""Build a RetrievalPlan from extracted entities linked to graph entities."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def validate_retrieval_plan(
 
     entities: list[EntitySelection] = []
     seen: set[str] = set()
-    for mention, candidate in linked_entities:
+    for entity, candidate in linked_entities:
         if (
             candidate.score < Config.ENTITY_RETRIEVAL_MIN_SCORE
             or candidate.entity_id in seen
@@ -46,7 +46,7 @@ def validate_retrieval_plan(
         seen.add(candidate.entity_id)
         entities.append(
             EntitySelection(
-                mention=mention.strip() or candidate.text,
+                entity=entity.strip() or candidate.text,
                 canonical_name=candidate.canonical_name,
                 entity_id=candidate.entity_id,
                 label=candidate.label,
@@ -61,7 +61,7 @@ def validate_retrieval_plan(
         return unsupported_plan("未能从当前知识图谱中识别出可靠的查询实体")
 
     canonical_hints, unresolved_hints = resolver.resolve(
-        extraction.relation_mentions
+        extraction.relations
     )
     keywords = list(dict.fromkeys([*extraction.keywords, *unresolved_hints]))
     if len(entities) == 1:

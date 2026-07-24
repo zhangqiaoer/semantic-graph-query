@@ -56,26 +56,26 @@ class FakePlanner:
     model_name = "fake-planner"
 
     def extract_semantics(self, question, relation_definitions):
-        mentions = []
+        entities = []
         if "地下水" in question:
-            mentions.append("地下水")
+            entities.append("地下水")
         if "滑坡" in question:
-            mentions.append("滑坡")
-        relation_mentions = []
+            entities.append("滑坡")
+        relations = []
         if "诱发" in question:
-            relation_mentions = ["诱发"]
+            relations = ["诱发"]
         if "导致" in question:
-            relation_mentions = ["导致"]
+            relations = ["导致"]
         if "关系" in question:
-            relation_mentions = ["关系"]
+            relations = ["关系"]
         return json.dumps(
             {
-                "supported": bool(mentions),
-                "entity_mentions": mentions,
-                "relation_mentions": relation_mentions,
+                "supported": bool(entities),
+                "entities": entities,
+                "relations": relations,
                 "keywords": ["因素"] if "因素" in question else [],
-                "max_hops": 3 if len(mentions) == 2 else 1,
-                "reason": None if mentions else "无实体",
+                "max_hops": 3 if len(entities) == 2 else 1,
+                "reason": None if entities else "无实体",
             },
             ensure_ascii=False,
         )

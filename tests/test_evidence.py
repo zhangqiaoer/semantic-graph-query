@@ -24,7 +24,7 @@ def _plan():
         supported=True,
         entities=[
             EntitySelection(
-                mention="滑坡",
+                entity="滑坡",
                 canonical_name="滑坡",
                 entity_id="灾害-003",
                 label="Hazard",
@@ -132,4 +132,3 @@ def test_reranker_keeps_all_small_result_sets_and_prioritizes_relation():
     assert result.truncated is False
     assert result.evidence[0].relation_type == "可能诱发"
     assert "relation_hint_exact" in result.evidence[0].rerank_reasons
-

@@ -22,8 +22,8 @@ LLM 不查询数据库，也不生成 Cypher，只输出：
 ```json
 {
   "supported": true,
-  "entity_mentions": ["滑坡"],
-  "relation_mentions": ["可能诱发"],
+  "entities": ["滑坡"],
+  "relations": ["可能诱发"],
   "keywords": ["因素"],
   "max_hops": 1,
   "reason": null
@@ -45,7 +45,7 @@ details.semantic_extraction
 
 ## 3. 实体向量检索
 
-系统对每一个 `entity_mention` 单独调用 Embedding：
+系统对每一个 `entity` 单独调用 Embedding：
 
 ```text
 滑坡
@@ -58,7 +58,7 @@ details.semantic_extraction
 日志会保存每个提及的全部候选：
 
 ```text
-entity_retrievals.entity_mentions
+entity_retrievals.entities
 entity_retrievals.candidate_groups.滑坡
 entity_retrievals.linked_entities
 ```
@@ -86,7 +86,7 @@ score
 {
   "entities": [
     {
-      "mention": "滑坡",
+      "entity": "滑坡",
       "canonical_name": "滑坡",
       "entity_id": "灾害-003",
       "label": "Hazard",
@@ -186,7 +186,7 @@ log/graph_search/YYYY-MM-DD/<timestamp>_<request_id>.json
 
 ```json
 {
-  "entity_mentions": ["滑坡"],
+  "entities": ["滑坡"],
   "candidate_groups": {
     "滑坡": []
   }

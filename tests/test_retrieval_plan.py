@@ -25,15 +25,15 @@ def _candidate(
 
 def _extraction(
     *,
-    mentions: list[str] | None = None,
+    entities: list[str] | None = None,
     relations: list[str] | None = None,
 ):
     return parse_semantic_extraction(
         json.dumps(
             {
                 "supported": True,
-                "entity_mentions": mentions or ["滑坡"],
-                "relation_mentions": relations or [],
+                "entities": entities or ["滑坡"],
+                "relations": relations or [],
                 "keywords": ["因素"],
                 "max_hops": 3,
                 "reason": None,
@@ -45,15 +45,15 @@ def _extraction(
 
 def test_parser_accepts_json_fence():
     raw = """```json
-{"supported":true,"entity_mentions":["滑坡"],"relation_mentions":["诱发"],
+{"supported":true,"entities":["滑坡"],"relations":["诱发"],
 "keywords":["因素"],"max_hops":1,"reason":null}
 ```"""
     extraction = parse_semantic_extraction(raw)
-    assert extraction.entity_mentions == ["滑坡"]
-    assert extraction.relation_mentions == ["诱发"]
+    assert extraction.entities == ["滑坡"]
+    assert extraction.relations == ["诱发"]
 
 
-def test_extracted_mention_is_linked_to_real_candidate():
+def test_extracted_entity_is_linked_to_real_candidate():
     resolver = RelationResolver("data/input/relation_definitions.json")
     plan = validate_retrieval_plan(
         _extraction(relations=["诱发"]),
@@ -67,10 +67,10 @@ def test_extracted_mention_is_linked_to_real_candidate():
     assert plan.relation_hints == ["可能诱发"]
 
 
-def test_unlinked_mention_is_rejected():
+def test_unlinked_entity_is_rejected():
     resolver = RelationResolver("data/input/relation_definitions.json")
     plan = validate_retrieval_plan(
-        _extraction(mentions=["不存在"]),
+        _extraction(entities=["不存在"]),
         [],
         resolver,
     )
@@ -92,7 +92,7 @@ def test_unknown_relation_is_only_a_keyword():
 def test_single_known_entity_can_have_relation_to_unknown_answer():
     resolver = RelationResolver("data/input/relation_definitions.json")
     plan = validate_retrieval_plan(
-        _extraction(mentions=["滑坡"], relations=["可能诱发"]),
+        _extraction(entities=["滑坡"], relations=["可能诱发"]),
         [("滑坡", _candidate())],
         resolver,
     )

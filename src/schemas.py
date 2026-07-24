@@ -38,20 +38,20 @@ class EntityCandidate(BaseModel):
 
 
 class SemanticExtraction(BaseModel):
-    """LLM 从用户原问题中抽取的实体提及、关系提及和关键词。"""
+    """LLM 从用户原问题中抽取的实体、关系和关键词。"""
 
     supported: bool
-    entity_mentions: list[str] = Field(default_factory=list, max_length=2)
-    relation_mentions: list[str] = Field(default_factory=list, max_length=8)
+    entities: list[str] = Field(default_factory=list, max_length=5)
+    relations: list[str] = Field(default_factory=list, max_length=8)
     keywords: list[str] = Field(default_factory=list, max_length=12)
     max_hops: Literal[1, 2, 3] = 1
     reason: str | None = None
 
 
 class EntitySelection(BaseModel):
-    """实体提及通过向量检索后绑定的真实 Neo4j 查询锚点。"""
+    """用户实体通过向量检索后绑定的真实 Neo4j 查询锚点。"""
 
-    mention: str
+    entity: str
     canonical_name: str
     entity_id: str
     label: str
@@ -63,14 +63,14 @@ class RetrievalPlan(BaseModel):
     """服务端生成的受约束图检索计划，不包含任何自由 Cypher。"""
 
     supported: bool
-    entities: list[EntitySelection] = Field(default_factory=list, max_length=2)
+    entities: list[EntitySelection] = Field(default_factory=list, max_length=5)
     relation_hints: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     query_scope: QueryScope
     max_hops: Literal[1, 2, 3] = 1
     reason: str | None = None
 
-    @model_validator(mode="after")
+    @model_validator(mode="after")#当整个 RetrievalPlan 对象的所有字段已经完成校验之后，再执行这个函数 自动检测的
     def validate_scope(self) -> "RetrievalPlan":
         if not self.supported:
             if self.query_scope != QueryScope.UNSUPPORTED:
@@ -84,6 +84,14 @@ class RetrievalPlan(BaseModel):
         if self.query_scope == QueryScope.ENTITY_PAIR and len(self.entities) != 2:
             raise ValueError("entity_pair requires exactly two entities")
         return self
+        #业务逻辑约束
+# 如果supported=False
+#     query_scope必须unsupported
+# 如果query_scope=entity_neighborhood
+#     必须刚好一个实体
+#     hop必须为1
+# 如果query_scope=entity_pair
+#     必须两个实体
 
 
 class RelationDefinition(BaseModel):
