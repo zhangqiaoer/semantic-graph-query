@@ -23,12 +23,12 @@ _TEXT_RELATION_FIELDS = [
     "subject_domain",
 ]
 
-
+#标签
 def _business_label(labels: list[str]) -> str:
-    preferred = [label for label in labels if label != "Concept"]
-    return preferred[0] if preferred else (labels[0] if labels else "")
+    preferred = [label for label in labels if label != "Concept"]#过滤 Concept 图谱太泛，这个标签没有任何意义
+    return preferred[0] if preferred else (labels[0] if labels else "")#优先展示具体业务Label 如果没有，再退回通用Label
 
-
+#实体标准化为图实体
 def _entity(labels: list[str], properties: dict[str, Any]) -> GraphEntity:
     return GraphEntity(
         entity_id=str(properties.get("entity_id", "")),
@@ -40,6 +40,7 @@ def _entity(labels: list[str], properties: dict[str, Any]) -> GraphEntity:
     )
 
 
+#把 Neo4j 实体节点的关键属性拼接成一段可读文本 ，将英文字段 映射为对应的中文翻译
 def _node_text(entity: GraphEntity) -> str:
     labels = {
         "name": "概念名称",
@@ -56,7 +57,7 @@ def _node_text(entity: GraphEntity) -> str:
             parts.append(f"{labels[field]}：{value}")
     return "；".join(parts) + ("。" if parts else "")
 
-
+#把 Neo4j 实体节点和其周围邻居的关系拼接成一段可读文本 ，将英文字段 映射为对应的中文翻译
 def _relation_text(
     source: GraphEntity,
     relation_type: str,
@@ -77,7 +78,7 @@ def _relation_text(
         text += f"{target.name}的定义：{target.definition}。"
     return text
 
-
+#从 Neo4j 返回的多个实体节点中，筛选出属于当前 RetrievalPlan 查询目标的节点 ID
 def _matched_ids(plan: RetrievalPlan, *entities: GraphEntity) -> list[str]:
     selected = {item.entity_id for item in plan.entities}
     return [
@@ -165,62 +166,8 @@ class GraphEvidenceBuilder:
             )
         return evidence
 
-    def build_path_evidence(
-        self,
-        records: list[dict[str, Any]],
-        plan: RetrievalPlan,
-    ) -> list[Evidence]:
-        evidence = []
-        for record in records:
-            path = record.get("path")
-            if not isinstance(path, dict):
-                continue
-            raw_nodes = path.get("nodes", [])
-            raw_relations = path.get("relationships", [])
-            nodes = [
-                _entity(
-                    list(node.get("labels", [])),
-                    dict(node.get("properties", {})),
-                )
-                for node in raw_nodes
-            ]
-            if len(nodes) < 2 or len(raw_relations) != len(nodes) - 1:
-                continue
-            chain = nodes[0].name
-            relation_types = []
-            for index, relation in enumerate(raw_relations):
-                relation_type = str(relation.get("type", ""))
-                relation_types.append(relation_type)
-                start_id = str(relation.get("start_entity_id", ""))
-                current_id = nodes[index].entity_id
-                arrow = f"-[{relation_type}]->" if start_id == current_id else f"<-[{relation_type}]-"
-                chain += arrow + nodes[index + 1].name
-            hop_count = len(raw_relations)
-            source, target = nodes[0], nodes[-1]
-            evidence.append(
-                Evidence(
-                    evidence_id=stable_id(
-                        "path",
-                        *[node.entity_id or node.name for node in nodes],
-                        *relation_types,
-                    ),
-                    kind=EvidenceKind.PATH,
-                    text=f"{source.name}与{target.name}形成一条{hop_count}跳关联路径：{chain}。",
-                    matched_entity_ids=_matched_ids(plan, *nodes),
-                    relation_type=" / ".join(relation_types),
-                    direction=chain,
-                    edge_kind="neo4j_path",
-                    source=source,
-                    relation={"types": relation_types},
-                    target=target,
-                    metadata={"hop_count": hop_count, "nodes": [n.model_dump() for n in nodes]},
-                )
-            )
-        return evidence
-
     def deduplicate(self, evidence: list[Evidence]) -> list[Evidence]:
         unique: dict[str, Evidence] = {}
         for item in evidence:
             unique.setdefault(item.evidence_id, item)
         return list(unique.values())
-

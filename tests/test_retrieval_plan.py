@@ -35,7 +35,6 @@ def _extraction(
                 "entities": entities or ["滑坡"],
                 "relations": relations or [],
                 "keywords": ["因素"],
-                "max_hops": 3,
                 "reason": None,
             },
             ensure_ascii=False,
@@ -46,7 +45,7 @@ def _extraction(
 def test_parser_accepts_json_fence():
     raw = """```json
 {"supported":true,"entities":["滑坡"],"relations":["诱发"],
-"keywords":["因素"],"max_hops":1,"reason":null}
+"keywords":["因素"],"reason":null}
 ```"""
     extraction = parse_semantic_extraction(raw)
     assert extraction.entities == ["滑坡"]
@@ -62,7 +61,6 @@ def test_extracted_entity_is_linked_to_real_candidate():
     )
     assert plan.supported is True
     assert plan.query_scope == QueryScope.ENTITY_NEIGHBORHOOD
-    assert plan.max_hops == 1
     assert plan.entities[0].canonical_name == "滑坡"
     assert plan.relation_hints == ["可能诱发"]
 
@@ -98,4 +96,18 @@ def test_single_known_entity_can_have_relation_to_unknown_answer():
     )
     assert len(plan.entities) == 1
     assert plan.relation_hints == ["可能诱发"]
+    assert plan.query_scope == QueryScope.ENTITY_NEIGHBORHOOD
+
+
+def test_one_extracted_entity_can_link_to_multiple_graph_candidates():
+    resolver = RelationResolver("data/input/relation_definitions.json")
+    plan = validate_retrieval_plan(
+        _extraction(entities=["滑坡"]),
+        [
+            ("滑坡", _candidate()),
+            ("滑坡", _candidate("灾害-006", "岩质滑坡", score=0.90)),
+        ],
+        resolver,
+    )
+    assert len(plan.entities) == 2
     assert plan.query_scope == QueryScope.ENTITY_NEIGHBORHOOD

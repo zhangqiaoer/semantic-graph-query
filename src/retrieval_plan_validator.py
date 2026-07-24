@@ -20,7 +20,6 @@ def unsupported_plan(reason: str) -> RetrievalPlan:
         relation_hints=[],
         keywords=[],
         query_scope=QueryScope.UNSUPPORTED,
-        max_hops=1,
         reason=reason,
     )
 
@@ -65,15 +64,10 @@ def validate_retrieval_plan(
     )
     keywords = list(dict.fromkeys([*extraction.keywords, *unresolved_hints]))
     extracted_entities = {item.entity for item in entities}
-    if len(entities) == 1:
+    if len(extracted_entities) == 1:
         scope = QueryScope.ENTITY_NEIGHBORHOOD
-        max_hops = 1
-    elif len(extracted_entities) == 2 and len(entities) == 2:
-        scope = QueryScope.ENTITY_PAIR
-        max_hops = min(extraction.max_hops, Config.GRAPH_MAX_HOPS)
     else:
         scope = QueryScope.MULTI_ENTITY
-        max_hops = 1
 
     return RetrievalPlan(
         supported=True,
@@ -81,6 +75,5 @@ def validate_retrieval_plan(
         relation_hints=canonical_hints,
         keywords=keywords,
         query_scope=scope,
-        max_hops=max_hops,
         reason=None,
     )

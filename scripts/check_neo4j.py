@@ -18,11 +18,9 @@ def main() -> None:
     try:
         entity = repository.get_entity("灾害-003")
         neighborhood = repository.get_neighborhood("灾害-003")
-        direct_pair = repository.get_direct_relations("环境-031", "灾害-003")
         result = {
             "entity_records": len(entity.records),
             "neighborhood_records": sum(len(item.records) for item in neighborhood),
-            "direct_pair_records": sum(len(item.records) for item in direct_pair),
         }
         print(json.dumps(result, ensure_ascii=False))
     finally:

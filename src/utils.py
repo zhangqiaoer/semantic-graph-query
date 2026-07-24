@@ -38,10 +38,11 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return records
 
 
+#根据输入内容生成一个稳定、唯一的哈希 ID
 def stable_id(*parts: str) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
-
+#把 Neo4j Driver 返回的特殊对象，转换成前端/API能理解的普通 JSON 数据。
 def json_safe(value: Any) -> Any:
     """Convert Neo4j and common Python values without exposing internal IDs."""
     if isinstance(value, Node):

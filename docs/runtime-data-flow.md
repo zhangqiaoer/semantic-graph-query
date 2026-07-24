@@ -25,7 +25,6 @@ LLM 不查询数据库，也不生成 Cypher，只输出：
   "entities": ["滑坡"],
   "relations": ["可能诱发"],
   "keywords": ["因素"],
-  "max_hops": 1,
   "reason": null
 }
 ```
@@ -97,30 +96,34 @@ score
   ],
   "relation_hints": ["可能诱发"],
   "keywords": ["因素"],
-  "query_scope": "entity_neighborhood",
-  "max_hops": 1
+  "query_scope": "entity_neighborhood"
 }
 ```
 
 查询范围：
 
 ```text
-一个锚点：查询一跳邻域
-两个明确实体且各自只有一个锚点：查询实体对
-多个实体或一个实体存在多个歧义锚点：分别查询一跳邻域
+一个抽取实体：entity_neighborhood
+多个抽取实体：multi_entity
 ```
 
-多实体模式不会默认执行所有实体的两两路径查询。
+一个抽取实体可以链接到多个真实候选节点。查询范围由抽取实体数量决定，
+不由候选节点数量决定。所有达到阈值并被选中的候选节点都会查询自身属性
+和一跳邻域。
 
 ## 5. Neo4j 固定查询
 
-本例使用 `灾害-003` 作为参数，不把用户原文拼进 Cypher：
+每个候选节点都使用自己的 `entity_id` 作为参数，不把用户原文拼进 Cypher：
 
 ```text
 查询滑坡节点自身属性
 查询滑坡的出向一跳关系
 查询滑坡的入向一跳关系
 ```
+
+系统不再额外执行实体对查询或有限路径查询。如果多个实体候选之间存在真实
+直接关系，它会自然出现在某个候选节点的一跳结果中；没有出现时，只表示
+当前查询结果中没有直接关系证据，不会补造关系。
 
 日志位置：
 
@@ -133,12 +136,11 @@ raw_record_count
 
 ## 6. Evidence 构造
 
-Neo4j records 被转换为三类统一证据：
+Neo4j records 被转换为两类统一证据：
 
 ```text
 node
 explicit_relation
-path
 ```
 
 例如：

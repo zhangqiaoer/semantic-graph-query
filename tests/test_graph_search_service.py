@@ -74,7 +74,6 @@ class FakePlanner:
                 "entities": entities,
                 "relations": relations,
                 "keywords": ["因素"] if "因素" in question else [],
-                "max_hops": 3 if len(entities) == 2 else 1,
                 "reason": None if entities else "无实体",
             },
             ensure_ascii=False,
@@ -120,40 +119,26 @@ class FakeRepository:
                         "name": "滑坡",
                         "entity_type": "灾害类型",
                     },
-                }
+                },
+                {
+                    "source_labels": ["Concept", "Hazard"],
+                    "source_properties": {
+                        "entity_id": "灾害-003",
+                        "name": "滑坡",
+                    },
+                    "relation_type": "受……影响",
+                    "relation_properties": {},
+                    "target_labels": ["Concept", "GeoEnvironment"],
+                    "target_properties": {
+                        "entity_id": "环境-031",
+                        "name": "地下水",
+                    },
+                },
             ]
         return [
             QueryExecution("outgoing_neighborhood", {}, []),
             QueryExecution("incoming_neighborhood", {}, records),
         ]
-
-    def get_direct_relations(self, left_entity_id, right_entity_id):
-        return [
-            QueryExecution(
-                "left_to_right",
-                {},
-                [
-                    {
-                        "source_labels": ["Concept", "Hazard"],
-                        "source_properties": {
-                            "entity_id": "灾害-003",
-                            "name": "滑坡",
-                        },
-                        "relation_type": "受……影响",
-                        "relation_properties": {},
-                        "target_labels": ["Concept", "GeoEnvironment"],
-                        "target_properties": {
-                            "entity_id": "环境-031",
-                            "name": "地下水",
-                        },
-                    }
-                ],
-            ),
-            QueryExecution("right_to_left", {}, []),
-        ]
-
-    def get_limited_path(self, left_entity_id, right_entity_id, max_hops):
-        raise AssertionError("Direct relation exists, path query must not run")
 
     def verify_connectivity(self):
         pass
@@ -202,7 +187,7 @@ def test_mechanism_question_has_relation_hint():
     assert result.retrieval_plan.relation_hints == ["可能导致"]
 
 
-def test_two_entities_use_direct_relation_without_path():
+def test_multiple_entities_use_one_hop_evidence():
     result = _service().search("地下水和滑坡有什么关系？", "request-4")
-    assert result.retrieval_plan.query_scope.value == "entity_pair"
+    assert result.retrieval_plan.query_scope.value == "multi_entity"
     assert any(item.relation_type == "受……影响" for item in result.evidence)

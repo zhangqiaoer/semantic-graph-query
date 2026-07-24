@@ -33,7 +33,6 @@ from src.schemas import (
     EvidenceKind,
     EntityCandidate,
     GraphSearchResult,
-    QueryScope,
     RetrievalPlan,
     RetrievalPlanResult,
     RerankResult,
@@ -77,7 +76,7 @@ class GraphSearchService:
         self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
 
     @staticmethod
-    def _select_entity_candidates(
+    def _select_entity_candidates( #每个抽取实体会优先保留一个锚点，再补充歧义候选，避免前一个实体占满全部查询预算。
         candidates: list[EntityCandidate],
     ) -> list[EntityCandidate]:
         if not candidates:
@@ -373,7 +372,7 @@ class GraphSearchService:
     ) -> tuple[list[Evidence], list[QueryExecution]]:
         executions: list[QueryExecution] = []
         evidence: list[Evidence] = []
-        for entity in plan.entities:
+        for entity in plan.entities:#1 个图锚点
             node_execution = self.repository.get_entity(entity.entity_id)
             executions.append(node_execution)
             evidence.extend(
@@ -391,38 +390,8 @@ class GraphSearchService:
                     )
                 )
 
-        if plan.query_scope == QueryScope.ENTITY_PAIR:
-            left, right = plan.entities
-            direct_executions = self.repository.get_direct_relations(
-                left.entity_id,
-                right.entity_id,
-            )
-            executions.extend(direct_executions)
-            direct_records = [
-                record
-                for execution in direct_executions
-                for record in execution.records
-            ]
-            evidence.extend(
-                self.evidence_builder.build_relation_evidence(direct_records, plan)
-            )
-            if not direct_records and plan.max_hops > 1:
-                path_execution = self.repository.get_limited_path(
-                    left.entity_id,
-                    right.entity_id,
-                    plan.max_hops,
-                )
-                if path_execution is not None:
-                    executions.append(path_execution)
-                    evidence.extend(
-                        self.evidence_builder.build_path_evidence(
-                            path_execution.records,
-                            plan,
-                        )
-                    )
-
         evidence = self.evidence_builder.deduplicate(evidence)
-        if len(evidence) > Config.GRAPH_MAX_EVIDENCE:
+        if len(evidence) > Config.GRAPH_MAX_EVIDENCE:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
             nodes = [item for item in evidence if item.kind == EvidenceKind.NODE]
             node_ids = {item.evidence_id for item in nodes}
             remaining = [
@@ -618,12 +587,10 @@ class GraphSearchService:
             "project_key": Config.GRAPH_PROJECT_KEY,
             "entity_labels": self.entity_retriever.labels(),
             "relations": self.relation_resolver.public_schema(),
-            "evidence_kinds": ["node", "explicit_relation", "path"],
+            "evidence_kinds": ["node", "explicit_relation"],
             "fixed_queries": fixed_query_summary(),
             "limits": {
                 "neighbor_limit": Config.GRAPH_NEIGHBOR_LIMIT,
-                "path_limit": Config.GRAPH_PATH_LIMIT,
-                "max_hops": Config.GRAPH_MAX_HOPS,
                 "max_evidence": Config.GRAPH_MAX_EVIDENCE,
             },
             "parent_category_inference_enabled": False,

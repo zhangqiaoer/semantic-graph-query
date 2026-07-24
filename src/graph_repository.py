@@ -11,15 +11,17 @@ from neo4j import GraphDatabase
 from src.config import Config
 from src.utils import json_safe
 
-
+#_WRITE_CLAUSE 检测所有写 / 修改 / 权限操作
 _WRITE_CLAUSE = re.compile(
     r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|FOREACH|"
     r"GRANT|DENY|REVOKE)\b",
     re.IGNORECASE,
 )
+#CALL可以查看系统信息 限制_CALL_CLAUSE 检测 CALL 存储过程
 _CALL_CLAUSE = re.compile(r"\bCALL\b", re.IGNORECASE)
-_UNBOUNDED_PATH = re.compile(r"\[\s*\*[^\]]*(?:\.\.)?\s*\]", re.IGNORECASE)
-
+# 给定项目标识 + 实体唯一 ID，精确查询单个节点，返回：
+# labels：节点所有标签（如 ["Concept","Hazard"]）
+# properties：节点完整属性字典（entity_id、name、definition 等）
 
 NODE_QUERY = """
 MATCH (center)
@@ -30,6 +32,9 @@ RETURN labels(center) AS labels,
 LIMIT 1
 """.strip()
 
+#查询节点出边邻居（center -> neighbor）
+# 以 center 为起点，遍历所有向外指向的关系和邻节点；
+# 返回标准化四元组：起点信息、关系类型、关系属性、终点信息。
 OUTGOING_NEIGHBOR_QUERY = """
 MATCH (center)-[relation]->(neighbor)
 WHERE center.project_key = $project_key
@@ -44,6 +49,7 @@ RETURN labels(center) AS source_labels,
 LIMIT $limit
 """.strip()
 
+#查询节点入边邻居（neighbor -> center）
 INCOMING_NEIGHBOR_QUERY = """
 MATCH (neighbor)-[relation]->(center)
 WHERE center.project_key = $project_key
@@ -57,62 +63,6 @@ RETURN labels(neighbor) AS source_labels,
        properties(center) AS target_properties
 LIMIT $limit
 """.strip()
-
-LEFT_TO_RIGHT_QUERY = """
-MATCH (left)-[relation]->(right)
-WHERE left.project_key = $project_key
-  AND right.project_key = $project_key
-  AND left.entity_id = $left_entity_id
-  AND right.entity_id = $right_entity_id
-RETURN labels(left) AS source_labels,
-       properties(left) AS source_properties,
-       type(relation) AS relation_type,
-       properties(relation) AS relation_properties,
-       labels(right) AS target_labels,
-       properties(right) AS target_properties
-LIMIT $limit
-""".strip()
-
-RIGHT_TO_LEFT_QUERY = """
-MATCH (right)-[relation]->(left)
-WHERE left.project_key = $project_key
-  AND right.project_key = $project_key
-  AND left.entity_id = $left_entity_id
-  AND right.entity_id = $right_entity_id
-RETURN labels(right) AS source_labels,
-       properties(right) AS source_properties,
-       type(relation) AS relation_type,
-       properties(relation) AS relation_properties,
-       labels(left) AS target_labels,
-       properties(left) AS target_properties
-LIMIT $limit
-""".strip()
-
-PATH_QUERIES = {
-    2: """
-MATCH (left), (right)
-WHERE left.project_key = $project_key
-  AND right.project_key = $project_key
-  AND left.entity_id = $left_entity_id
-  AND right.entity_id = $right_entity_id
-MATCH path = shortestPath((left)-[*1..2]-(right))
-WHERE all(node IN nodes(path) WHERE node.project_key = $project_key)
-RETURN path
-LIMIT $limit
-""".strip(),
-    3: """
-MATCH (left), (right)
-WHERE left.project_key = $project_key
-  AND right.project_key = $project_key
-  AND left.entity_id = $left_entity_id
-  AND right.entity_id = $right_entity_id
-MATCH path = shortestPath((left)-[*1..3]-(right))
-WHERE all(node IN nodes(path) WHERE node.project_key = $project_key)
-RETURN path
-LIMIT $limit
-""".strip(),
-}
-
 
 @dataclass(frozen=True)
 class QueryExecution:
@@ -131,10 +81,10 @@ class QueryExecution:
         return result
 
 
-def validate_fixed_query(query: str) -> None:
-    if _WRITE_CLAUSE.search(query) or _CALL_CLAUSE.search(query):
+def validate_fixed_query(query: str) -> None:#安全性验证
+    if _WRITE_CLAUSE.search(query) or _CALL_CLAUSE.search(query):#禁止改操作
         raise ValueError("Only fixed read-only Cypher is allowed")
-    if "LIMIT" not in query.upper():
+    if "LIMIT" not in query.upper():#有限制
         raise ValueError("Every fixed query must contain LIMIT")
     for token in re.findall(r"\[[^\]]*\]", query):
         if "*" in token and ".." not in token:
@@ -147,9 +97,6 @@ for _query in [
     NODE_QUERY,
     OUTGOING_NEIGHBOR_QUERY,
     INCOMING_NEIGHBOR_QUERY,
-    LEFT_TO_RIGHT_QUERY,
-    RIGHT_TO_LEFT_QUERY,
-    *PATH_QUERIES.values(),
 ]:
     validate_fixed_query(_query)
 
@@ -197,43 +144,6 @@ class GraphRepository:
             self._execute("incoming_neighborhood", INCOMING_NEIGHBOR_QUERY, params),
         ]
 
-    def get_direct_relations(
-        self,
-        left_entity_id: str,
-        right_entity_id: str,
-    ) -> list[QueryExecution]:
-        params = {
-            "project_key": self.project_key,
-            "left_entity_id": left_entity_id,
-            "right_entity_id": right_entity_id,
-            "limit": Config.GRAPH_PATH_LIMIT,
-        }
-        return [
-            self._execute("left_to_right", LEFT_TO_RIGHT_QUERY, params),
-            self._execute("right_to_left", RIGHT_TO_LEFT_QUERY, params),
-        ]
-
-    def get_limited_path(
-        self,
-        left_entity_id: str,
-        right_entity_id: str,
-        max_hops: int,
-    ) -> QueryExecution | None:
-        if not Config.GRAPH_ENABLE_PATH_SEARCH or max_hops <= 1:
-            return None
-        bounded_hops = min(max(2, max_hops), Config.GRAPH_MAX_HOPS, 3)
-        query = PATH_QUERIES[bounded_hops]
-        return self._execute(
-            f"shortest_path_{bounded_hops}_hops",
-            query,
-            {
-                "project_key": self.project_key,
-                "left_entity_id": left_entity_id,
-                "right_entity_id": right_entity_id,
-                "limit": Config.GRAPH_PATH_LIMIT,
-            },
-        )
-
     def close(self) -> None:
         self.driver.close()
 
@@ -243,27 +153,16 @@ def fixed_query_summary() -> list[dict[str, Any]]:
         {
             "name": "entity_properties",
             "purpose": "按 entity_id 查询实体自身完整属性",
-            "max_hops": 0,
+            "depth": 0,
         },
         {
             "name": "outgoing_neighborhood",
             "purpose": "查询实体指向邻居的真实显式关系",
-            "max_hops": 1,
+            "depth": 1,
         },
         {
             "name": "incoming_neighborhood",
             "purpose": "查询邻居指向实体的真实显式关系",
-            "max_hops": 1,
-        },
-        {
-            "name": "entity_pair_direct",
-            "purpose": "查询两个实体之间两个方向的直接关系",
-            "max_hops": 1,
-        },
-        {
-            "name": "shortest_path",
-            "purpose": "直接关系为空时查询最多 2 或 3 跳的有限最短路径",
-            "max_hops": 3,
+            "depth": 1,
         },
     ]
-

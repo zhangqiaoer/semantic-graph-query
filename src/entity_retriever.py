@@ -47,6 +47,18 @@ class EmbeddingClient:
         return vectors
 
 
+#接口
+# 任何类，只要有：
+
+# retrieve()
+# count()
+# labels()
+# close()
+
+# 就认为它满足这个接口。未来可能换数据库 比如ChromaRetriever --》MilvusRetriever
+#上层代码：self.entity_retriever.retrieve() 不用改。
+# 只换： create_entity_retriever()
+
 class EntityRetriever(Protocol):
     backend: str
 
@@ -80,7 +92,7 @@ def _deduplicate(candidates: list[EntityCandidate]) -> list[EntityCandidate]:
         existing = selected.get(candidate.entity_id)
         if existing is None or candidate.score > existing.score:
             selected[candidate.entity_id] = candidate
-    return sorted(selected.values(), key=lambda item: item.score, reverse=True)[
+    return sorted(selected.values(), key=lambda item: item.score, reverse=True)[#按照相似度分数 降序排列
         : Config.ENTITY_RETRIEVAL_TOP_K
     ]
 
@@ -106,10 +118,10 @@ class ChromaEntityRetriever:
         self.embedding = embedding
         self.persist_path = resolve_path(Config.CHROMADB_PATH)
         self.persist_path.mkdir(parents=True, exist_ok=True)
-        self.client = chromadb.PersistentClient(path=str(self.persist_path))
+        self.client = chromadb.PersistentClient(path=str(self.persist_path))#绑定数据库
         self.collection = self.client.get_or_create_collection(
             name=Config.CHROMADB_ENTITY_COLLECTION,
-            metadata={"hnsw:space": "cosine"},
+            metadata={"hnsw:space": "cosine"},#用 cosine distance 搜索
         )
         if Config.CHROMADB_SEED_ON_START:
             self.seed(sync=True)
@@ -153,7 +165,7 @@ class ChromaEntityRetriever:
     def retrieve(
         self, question: str, query_embedding: list[float] | None = None
     ) -> list[EntityCandidate]:
-        count = self.collection.count()
+        count = self.collection.count()#统计实体向量库的实体条数
         if count == 0:
             return []
         vector = query_embedding or self.embedding.embed([question])[0]
@@ -166,7 +178,7 @@ class ChromaEntityRetriever:
         metadatas = (result.get("metadatas") or [[]])[0]
         distances = (result.get("distances") or [[]])[0]
         candidates = [
-            _candidate(metadata, 1.0 - float(distance))
+            _candidate(metadata, 1.0 - float(distance))#转为EntityCandidate
             for metadata, distance in zip(metadatas, distances)
             if metadata and 1.0 - float(distance) >= Config.ENTITY_RETRIEVAL_MIN_SCORE
         ]

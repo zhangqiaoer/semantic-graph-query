@@ -35,7 +35,6 @@ def _plan():
         relation_hints=["可能诱发"],
         keywords=["因素", "诱发"],
         query_scope=QueryScope.ENTITY_NEIGHBORHOOD,
-        max_hops=1,
     )
 
 

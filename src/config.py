@@ -68,10 +68,7 @@ class Config:
         "RELATION_DEFINITIONS_PATH", "data/input/relation_definitions.json"
     )
     GRAPH_NEIGHBOR_LIMIT = _int("GRAPH_NEIGHBOR_LIMIT", 100, 1)
-    GRAPH_PATH_LIMIT = _int("GRAPH_PATH_LIMIT", 10, 1)
-    GRAPH_MAX_HOPS = min(3, _int("GRAPH_MAX_HOPS", 3, 1))
     GRAPH_MAX_EVIDENCE = _int("GRAPH_MAX_EVIDENCE", 200, 1)
-    GRAPH_ENABLE_PATH_SEARCH = _bool("GRAPH_ENABLE_PATH_SEARCH", True)
 
     # Evidence reranking
     EVIDENCE_RERANK_THRESHOLD = _int("EVIDENCE_RERANK_THRESHOLD", 30, 1)

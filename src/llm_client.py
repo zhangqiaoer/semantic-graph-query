@@ -63,11 +63,6 @@ class OpenAIPlannerLLM:
 【supported】
 布尔值：问句中存在至少一个可检索的实体锚点为 true；无有效实体锚点为 false。
 
-【max_hops】
-图检索最大跳数路由参数，严格遵循以下规则：
-1. 默认固定为 1；
-2. 仅当问句明确询问【某两个实体之间的关联/路径/因果关系】时，可设置为 2 或 3；
-3. 多个实体并列枚举、批量查询场景，一律使用 1 跳，不启用多跳路径检索。
 真实关系定义：
 {relation_definitions}
 
@@ -80,7 +75,6 @@ class OpenAIPlannerLLM:
   "entities": ["用户问题中明确出现的实体原文"],
   "relations": ["用户问题中的自然语言关系"],
   "keywords": ["关键词"],
-  "max_hops": 1,
   "reason": null
 }}"""
         response = self.client.invoke(prompt)

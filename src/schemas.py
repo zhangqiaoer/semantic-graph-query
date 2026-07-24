@@ -3,26 +3,24 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class QueryScope(str, Enum):
-    """图查询范围：单实体邻域、双实体关系/路径或不支持。"""
+    """图查询范围：单个抽取实体、多个抽取实体或不支持。"""
 
     ENTITY_NEIGHBORHOOD = "entity_neighborhood"
-    ENTITY_PAIR = "entity_pair"
     MULTI_ENTITY = "multi_entity"
     UNSUPPORTED = "unsupported"
 
 
 class EvidenceKind(str, Enum):
-    """统一证据类型：节点、显式关系或有限路径。"""
+    """统一证据类型：节点或一跳显式关系。"""
 
     NODE = "node"
     EXPLICIT_RELATION = "explicit_relation"
-    PATH = "path"
 
 
 class EntityCandidate(BaseModel):
@@ -45,7 +43,6 @@ class SemanticExtraction(BaseModel):
     entities: list[str] = Field(default_factory=list, max_length=5)
     relations: list[str] = Field(default_factory=list, max_length=8)
     keywords: list[str] = Field(default_factory=list, max_length=12)
-    max_hops: Literal[1, 2, 3] = 1
     reason: str | None = None
 
 
@@ -68,33 +65,26 @@ class RetrievalPlan(BaseModel):
     relation_hints: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     query_scope: QueryScope
-    max_hops: Literal[1, 2, 3] = 1
     reason: str | None = None
 
-    @model_validator(mode="after")#当整个 RetrievalPlan 对象的所有字段已经完成校验之后，再执行这个函数 自动检测的
+    @model_validator(mode="after")
     def validate_scope(self) -> "RetrievalPlan":
         if not self.supported:
             if self.query_scope != QueryScope.UNSUPPORTED:
                 raise ValueError("Unsupported plans must use query_scope=unsupported")
             return self
+        extracted_entities = {item.entity for item in self.entities}
         if self.query_scope == QueryScope.ENTITY_NEIGHBORHOOD:
-            if len(self.entities) != 1:
-                raise ValueError("entity_neighborhood requires exactly one entity")
-            if self.max_hops != 1:
-                raise ValueError("entity_neighborhood only supports max_hops=1")
-        if self.query_scope == QueryScope.ENTITY_PAIR and len(self.entities) != 2:
-            raise ValueError("entity_pair requires exactly two entities")
-        if self.query_scope == QueryScope.MULTI_ENTITY and len(self.entities) < 2:
-            raise ValueError("multi_entity requires at least two graph anchors")
+            if len(extracted_entities) != 1:
+                raise ValueError(
+                    "entity_neighborhood requires one extracted entity"
+                )
+        if self.query_scope == QueryScope.MULTI_ENTITY:
+            if len(extracted_entities) < 2:
+                raise ValueError(
+                    "multi_entity requires at least two extracted entities"
+                )
         return self
-        #业务逻辑约束
-# 如果supported=False
-#     query_scope必须unsupported
-# 如果query_scope=entity_neighborhood
-#     必须刚好一个实体
-#     hop必须为1
-# 如果query_scope=entity_pair
-#     必须两个实体
 
 
 class RelationDefinition(BaseModel):
