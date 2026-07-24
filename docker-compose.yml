@@ -10,9 +10,13 @@ services:
       ENTITY_DICT_PATH: data/input/entity_dict.jsonl
       RELATION_DEFINITIONS_PATH: data/input/relation_definitions.json
       LOG_DIR: /app/log
+      RERANK_ENABLED: "${RERANK_ENABLED:-true}"
+      RERANK_API_TYPE: "${RERANK_API_TYPE:-standard}"
+      RERANK_BASE_URL: "${RERANK_BASE_URL:-http://172.16.41.60:9082/rerank}"
+      RERANK_API_KEY: "${RERANK_API_KEY:-empty}"
+      RERANK_MODEL: "${RERANK_MODEL:-bge-reranker}"
     volumes:
       - ./data:/app/data:ro
       - ./chromadb_data:/app/chromadb_data
       - ./log:/app/log
     restart: unless-stopped
-
