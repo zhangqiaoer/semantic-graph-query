@@ -13,6 +13,7 @@ class QueryScope(str, Enum):
 
     ENTITY_NEIGHBORHOOD = "entity_neighborhood"
     ENTITY_PAIR = "entity_pair"
+    MULTI_ENTITY = "multi_entity"
     UNSUPPORTED = "unsupported"
 
 
@@ -63,7 +64,7 @@ class RetrievalPlan(BaseModel):
     """服务端生成的受约束图检索计划，不包含任何自由 Cypher。"""
 
     supported: bool
-    entities: list[EntitySelection] = Field(default_factory=list, max_length=5)
+    entities: list[EntitySelection] = Field(default_factory=list, max_length=15)
     relation_hints: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     query_scope: QueryScope
@@ -83,6 +84,8 @@ class RetrievalPlan(BaseModel):
                 raise ValueError("entity_neighborhood only supports max_hops=1")
         if self.query_scope == QueryScope.ENTITY_PAIR and len(self.entities) != 2:
             raise ValueError("entity_pair requires exactly two entities")
+        if self.query_scope == QueryScope.MULTI_ENTITY and len(self.entities) < 2:
+            raise ValueError("multi_entity requires at least two graph anchors")
         return self
         #业务逻辑约束
 # 如果supported=False
@@ -143,6 +146,7 @@ class RerankResult(BaseModel):
     returned_evidence_count: int
     rerank_used: bool
     truncated: bool
+    details: dict[str, Any] = Field(default_factory=dict)
 
 
 class QueryRequest(BaseModel):

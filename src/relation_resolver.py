@@ -37,17 +37,28 @@ class RelationResolver:
         return canonical, unresolved
 
     def _match(self, hint: str) -> str | None:
+        # 1. 标准关系完全一致
         if hint in self.by_name:
             return hint
-        candidates: list[tuple[int, str]] = []
+
+        # 2. 别名完全一致
         for definition in self.definitions:
-            expressions = [definition.canonical_relation, *definition.aliases]
-            for expression in expressions:
-                if expression and (expression in hint or hint in expression):
-                    candidates.append((len(expression), definition.canonical_relation))
-        if not candidates:
-            return None
-        return max(candidates)[1]
+            if hint in definition.aliases:
+                return definition.canonical_relation
+
+        # 3. 标准关系包含匹配
+        for definition in self.definitions:
+            relation = definition.canonical_relation
+            if relation and (relation in hint or hint in relation):
+                return relation
+
+        # 4. 别名包含匹配
+        for definition in self.definitions:
+            for alias in definition.aliases:
+                if alias and (alias in hint or hint in alias):
+                    return definition.canonical_relation
+
+        return None
 
     def prompt_text(self) -> str:
         lines = []
@@ -61,4 +72,3 @@ class RelationResolver:
 
     def public_schema(self) -> list[dict]:
         return [item.model_dump() for item in self.definitions]
-

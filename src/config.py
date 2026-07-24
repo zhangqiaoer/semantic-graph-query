@@ -59,6 +59,9 @@ class Config:
     ENTITY_DICT_PATH = os.getenv("ENTITY_DICT_PATH", "data/input/entity_dict.jsonl")
     ENTITY_RETRIEVAL_TOP_K = _int("ENTITY_RETRIEVAL_TOP_K", 10, 1)
     ENTITY_RETRIEVAL_MIN_SCORE = _float("ENTITY_RETRIEVAL_MIN_SCORE", 0.35)
+    ENTITY_LINK_MAX_CANDIDATES = _int("ENTITY_LINK_MAX_CANDIDATES", 3, 1)
+    ENTITY_LINK_CONFIDENCE_GAP = _float("ENTITY_LINK_CONFIDENCE_GAP", 0.05)
+    GRAPH_MAX_ANCHORS = _int("GRAPH_MAX_ANCHORS", 8, 1)
 
     # Relation definitions and graph limits
     RELATION_DEFINITIONS_PATH = os.getenv(
@@ -77,6 +80,17 @@ class Config:
     ENTITY_SCORE_WEIGHT = _float("ENTITY_SCORE_WEIGHT", 0.20)
     RELATION_BONUS_WEIGHT = _float("RELATION_BONUS_WEIGHT", 0.08)
     LABEL_BONUS_WEIGHT = _float("LABEL_BONUS_WEIGHT", 0.02)
+    RERANK_ENABLED = _bool("RERANK_ENABLED", True)
+    RERANK_API_TYPE = os.getenv("RERANK_API_TYPE", "standard")
+    RERANK_API_BASE = os.getenv("RERANK_BASE_URL")
+    RERANK_API_KEY = os.getenv("RERANK_API_KEY", "empty")
+    RERANK_MODEL = os.getenv("RERANK_MODEL", "bge-reranker")
+    RERANK_TIMEOUT_SECONDS = _float("RERANK_TIMEOUT_SECONDS", 20.0, 0.1)
+    RERANK_PRESELECT_TOP_K = _int("RERANK_PRESELECT_TOP_K", 50, 1)
+    RERANKER_SCORE_WEIGHT = min(
+        1.0,
+        _float("RERANKER_SCORE_WEIGHT", 0.70),
+    )
 
     # API and logging
     MAX_QUERY_LENGTH = _int("MAX_QUERY_LENGTH", 2000, 1)

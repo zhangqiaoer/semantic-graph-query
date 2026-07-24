@@ -31,6 +31,7 @@ from src.retrieval_plan_validator import (
 from src.schemas import (
     Evidence,
     EvidenceKind,
+    EntityCandidate,
     GraphSearchResult,
     QueryScope,
     RetrievalPlan,
@@ -74,6 +75,28 @@ class GraphSearchService:
         self.evidence_builder = GraphEvidenceBuilder()#创建evidence对象
         self.reranker = EvidenceReranker(self.embedding)#实例化证据重排序，用的跟前面一样的embedding模型
         self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
+
+    @staticmethod
+    def _select_entity_candidates(
+        candidates: list[EntityCandidate],
+    ) -> list[EntityCandidate]:
+        if not candidates:
+            return []
+        selected = [candidates[0]]
+        if len(candidates) == 1:
+            return selected
+        if (
+            candidates[0].score - candidates[1].score
+            > Config.ENTITY_LINK_CONFIDENCE_GAP
+        ):
+            return selected
+        for candidate in candidates[1 : Config.ENTITY_LINK_MAX_CANDIDATES]:
+            if (
+                candidates[0].score - candidate.score
+                <= Config.ENTITY_LINK_CONFIDENCE_GAP
+            ):
+                selected.append(candidate)
+        return selected
 
     def _plan(
         self,
@@ -130,9 +153,10 @@ class GraphSearchService:
         )
 
         retrieval_started = time.perf_counter()
-        linked_entities = []
+        linked_entities: list[tuple[str, EntityCandidate]] = []
         all_candidates = []
         candidate_groups: dict[str, list[dict[str, Any]]] = {}
+        selected_groups: dict[str, list[EntityCandidate]] = {}
         seen_candidates: set[str] = set()
         for entity, entity_vector in zip(#实体和实体向量
             extraction.entities,
@@ -145,12 +169,33 @@ class GraphSearchService:
             candidate_groups[entity] = [
                 item.model_dump() for item in entity_candidates
             ]
-            if entity_candidates:
-                linked_entities.append((entity, entity_candidates[0]))
+            selected_groups[entity] = self._select_entity_candidates(
+                entity_candidates
+            )
             for candidate in entity_candidates:
                 if candidate.entity_id not in seen_candidates:
                     seen_candidates.add(candidate.entity_id)
                     all_candidates.append(candidate)
+
+        linked_ids: set[str] = set()
+        # 每个抽取实体先保留一个锚点，再补充得分接近的歧义候选。
+        for entity, candidates in selected_groups.items():
+            if not candidates or len(linked_entities) >= Config.GRAPH_MAX_ANCHORS:
+                continue
+            candidate = candidates[0]
+            if candidate.entity_id not in linked_ids:
+                linked_entities.append((entity, candidate))
+                linked_ids.add(candidate.entity_id)
+        for candidate_index in range(1, Config.ENTITY_LINK_MAX_CANDIDATES):
+            for entity, candidates in selected_groups.items():
+                if len(linked_entities) >= Config.GRAPH_MAX_ANCHORS:
+                    break
+                if candidate_index >= len(candidates):
+                    continue
+                candidate = candidates[candidate_index]
+                if candidate.entity_id not in linked_ids:
+                    linked_entities.append((entity, candidate))
+                    linked_ids.add(candidate.entity_id)
         timings["entity_retrieval_ms"] = round(
             (time.perf_counter() - retrieval_started) * 1000, 2
         )
@@ -170,6 +215,10 @@ class GraphSearchService:
                 "semantic_extraction": extraction.model_dump(),
                 "planner_fallback_used": fallback_used,
                 "entity_candidate_groups": candidate_groups,
+                "selected_entity_groups": {
+                    entity: [item.model_dump() for item in candidates]
+                    for entity, candidates in selected_groups.items()
+                },
             },
         )
 
@@ -257,6 +306,10 @@ class GraphSearchService:
         return {
             "entities": extraction.get("entities", []),
             "candidate_groups": details.get("entity_candidate_groups", {}),
+            "selected_candidate_groups": details.get(
+                "selected_entity_groups",
+                {},
+            ),
             "linked_entities": [
                 entity.model_dump() for entity in plan.entities
             ],
@@ -279,6 +332,7 @@ class GraphSearchService:
         return {
             "used": reranked.rerank_used,
             "error": details.get("rerank_error"),
+            "reranker": details.get("reranker", {}),
             "original_evidence_count": reranked.original_evidence_count,
             "returned_evidence_count": reranked.returned_evidence_count,
             "truncated": reranked.truncated,
@@ -445,6 +499,7 @@ class GraphSearchService:
                     "message": str(rerank_error),
                 }
                 reranked = self._fallback_rerank(raw_evidence)
+            details["reranker"] = reranked.details
             details["rerank_ms"] = round(
                 (time.perf_counter() - rerank_started) * 1000, 2
             )

@@ -1,4 +1,4 @@
-"""Semantic evidence reranking with entity and relation-aware soft bonuses."""
+"""Embedding coarse ranking followed by optional cross-encoder reranking."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import math
 
 from src.config import Config
 from src.entity_retriever import EmbeddingClient
+from src.reranker_client import RerankerClient
 from src.schemas import Evidence, EvidenceKind, RerankResult, RetrievalPlan
 
 
@@ -19,8 +20,17 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
 
 
 class EvidenceReranker:
-    def __init__(self, embedding: EmbeddingClient) -> None:
+    def __init__(
+        self,
+        embedding: EmbeddingClient,
+        reranker: RerankerClient | None = None,
+    ) -> None:
         self.embedding = embedding
+        self.reranker = reranker or RerankerClient()
+
+    @staticmethod
+    def _sort_key(item: Evidence) -> tuple[bool, float]:
+        return item.kind == EvidenceKind.NODE, item.final_score
 
     def rerank(
         self,
@@ -37,6 +47,7 @@ class EvidenceReranker:
                 returned_evidence_count=0,
                 rerank_used=False,
                 truncated=False,
+                details={"reranker_used": False},
             )
 
         query_vector = question_embedding or self.embedding.embed([question])[0]
@@ -45,12 +56,14 @@ class EvidenceReranker:
 
         for item, vector in zip(evidence, evidence_vectors):
             semantic_score = max(0.0, cosine_similarity(query_vector, vector))
-            matched_scores = [
-                entity_scores[entity_id]
-                for entity_id in item.matched_entity_ids
-                if entity_id in entity_scores
-            ]
-            entity_score = max(matched_scores, default=0.0)
+            entity_score = max(
+                (
+                    entity_scores[entity_id]
+                    for entity_id in item.matched_entity_ids
+                    if entity_id in entity_scores
+                ),
+                default=0.0,
+            )
             relation_bonus = float(
                 bool(item.relation_type and item.relation_type in plan.relation_hints)
             )
@@ -63,15 +76,18 @@ class EvidenceReranker:
                 ]
             )
             label_bonus = float(
-                any(keyword and keyword in searchable_labels for keyword in plan.keywords)
+                any(
+                    keyword and keyword in searchable_labels
+                    for keyword in plan.keywords
+                )
             )
-            final_score = (
+            coarse_score = (
                 semantic_score * Config.SEMANTIC_SCORE_WEIGHT
                 + entity_score * Config.ENTITY_SCORE_WEIGHT
                 + relation_bonus * Config.RELATION_BONUS_WEIGHT
                 + label_bonus * Config.LABEL_BONUS_WEIGHT
             )
-            reasons = [f"semantic={semantic_score:.4f}"]
+            reasons = [f"embedding={semantic_score:.4f}"]
             if entity_score:
                 reasons.append(f"entity={entity_score:.4f}")
             if relation_bonus:
@@ -81,37 +97,72 @@ class EvidenceReranker:
             if item.kind == EvidenceKind.NODE:
                 reasons.append("selected_entity_node_preserved")
             item.semantic_score = round(semantic_score, 6)
-            item.final_score = round(final_score, 6)
+            item.final_score = round(coarse_score, 6)
             item.score = item.final_score
             item.rerank_reasons = reasons
 
-        ranked = sorted(
-            evidence,
-            key=lambda item: (
-                item.kind == EvidenceKind.NODE,
-                item.final_score,
-            ),
-            reverse=True,
-        )
+        coarse_ranked = sorted(evidence, key=self._sort_key, reverse=True)
         truncated = original_count > Config.EVIDENCE_RERANK_THRESHOLD
         if truncated:
-            selected = ranked[: Config.EVIDENCE_RETURN_TOP_K]
-            selected_ids = {item.evidence_id for item in selected}
-            for node_item in ranked:
-                if (
-                    node_item.kind == EvidenceKind.NODE
-                    and node_item.evidence_id not in selected_ids
-                ):
-                    selected.append(node_item)
-                    selected_ids.add(node_item.evidence_id)
-            ranked = sorted(
-                selected,
-                key=lambda item: (
-                    item.kind == EvidenceKind.NODE,
-                    item.final_score,
-                ),
-                reverse=True,
+            preselect_count = max(
+                Config.EVIDENCE_RETURN_TOP_K,
+                Config.RERANK_PRESELECT_TOP_K,
             )
+            selected = coarse_ranked[:preselect_count]
+            selected_ids = {item.evidence_id for item in selected}
+            selected.extend(
+                item
+                for item in coarse_ranked
+                if item.kind == EvidenceKind.NODE
+                and item.evidence_id not in selected_ids
+            )
+        else:
+            selected = coarse_ranked
+
+        reranker_used = False
+        reranker_error: dict[str, str] | None = None
+        if self.reranker.enabled:
+            try:
+                reranker_scores = self.reranker.score(
+                    question,
+                    [item.text for item in selected],
+                )
+                reranker_used = True
+                for item, reranker_score in zip(selected, reranker_scores):
+                    normalized_score = max(0.0, min(1.0, reranker_score))
+                    item.metadata["reranker_score"] = round(
+                        normalized_score,
+                        6,
+                    )
+                    item.final_score = round(
+                        normalized_score * Config.RERANKER_SCORE_WEIGHT
+                        + item.final_score
+                        * (1.0 - Config.RERANKER_SCORE_WEIGHT),
+                        6,
+                    )
+                    item.score = item.final_score
+                    item.rerank_reasons.append(
+                        f"reranker={normalized_score:.4f}"
+                    )
+            except Exception as exc:
+                reranker_error = {
+                    "type": type(exc).__name__,
+                    "message": str(exc),
+                }
+                for item in selected:
+                    item.rerank_reasons.append("reranker_fallback_to_embedding")
+
+        ranked = sorted(selected, key=self._sort_key, reverse=True)
+        if truncated:
+            returned = ranked[: Config.EVIDENCE_RETURN_TOP_K]
+            returned_ids = {item.evidence_id for item in returned}
+            returned.extend(
+                item
+                for item in ranked
+                if item.kind == EvidenceKind.NODE
+                and item.evidence_id not in returned_ids
+            )
+            ranked = sorted(returned, key=self._sort_key, reverse=True)
 
         return RerankResult(
             evidence=ranked,
@@ -119,4 +170,14 @@ class EvidenceReranker:
             returned_evidence_count=len(ranked),
             rerank_used=True,
             truncated=truncated,
+            details={
+                "embedding_used": True,
+                "reranker_used": reranker_used,
+                "reranker_model": (
+                    self.reranker.model if self.reranker.enabled else None
+                ),
+                "reranker_candidate_count": len(selected),
+                "fallback_used": bool(reranker_error),
+                "error": reranker_error,
+            },
         )

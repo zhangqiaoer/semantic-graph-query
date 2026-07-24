@@ -54,7 +54,7 @@ def validate_retrieval_plan(
                 score=candidate.score,
             )
         )
-        if len(entities) == 2:
+        if len(entities) == Config.GRAPH_MAX_ANCHORS:
             break
 
     if not entities:
@@ -64,12 +64,16 @@ def validate_retrieval_plan(
         extraction.relations
     )
     keywords = list(dict.fromkeys([*extraction.keywords, *unresolved_hints]))
+    extracted_entities = {item.entity for item in entities}
     if len(entities) == 1:
         scope = QueryScope.ENTITY_NEIGHBORHOOD
         max_hops = 1
-    else:
+    elif len(extracted_entities) == 2 and len(entities) == 2:
         scope = QueryScope.ENTITY_PAIR
         max_hops = min(extraction.max_hops, Config.GRAPH_MAX_HOPS)
+    else:
+        scope = QueryScope.MULTI_ENTITY
+        max_hops = 1
 
     return RetrievalPlan(
         supported=True,

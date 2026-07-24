@@ -76,7 +76,9 @@ is_alias
 score
 ```
 
-候选为空时不会查询 Neo4j，而是返回 `supported=false`。
+候选为空时不会查询 Neo4j，而是返回 `supported=false`。如果 Top-1
+与后续候选分数差距明显，只保留 Top-1；分数接近时最多保留 3 个
+候选作为图查询锚点。
 
 ## 4. RetrievalPlan
 
@@ -100,7 +102,15 @@ score
 }
 ```
 
-一个实体使用一跳邻域；两个实体先查直接关系，没有直接关系且允许时才查最多三跳的有限路径。
+查询范围：
+
+```text
+一个锚点：查询一跳邻域
+两个明确实体且各自只有一个锚点：查询实体对
+多个实体或一个实体存在多个歧义锚点：分别查询一跳邻域
+```
+
+多实体模式不会默认执行所有实体的两两路径查询。
 
 ## 5. Neo4j 固定查询
 
@@ -141,13 +151,13 @@ path
 
 ## 7. Evidence 重排
 
-系统用同一个 bge-m3 计算：
+系统先用同一个 bge-m3 计算：
 
 ```text
 用户完整问题向量 vs 每条 Evidence.text 向量
 ```
 
-最终分数综合：
+Embedding 粗排分数综合：
 
 ```text
 语义相似度
@@ -155,6 +165,10 @@ path
 + 关系提示命中奖励
 + Label/关键词命中奖励
 ```
+
+粗排后最多选择配置数量的 Evidence 交给 `bge-reranker`，Reranker
+根据“用户问题 + Evidence 文本”重新评分。Reranker 不可用时自动保留
+Embedding 排序结果。
 
 完整重排日志：
 
@@ -166,6 +180,7 @@ reranking.returned_order
 reranking.original_evidence_count
 reranking.returned_evidence_count
 reranking.truncated
+reranking.reranker
 ```
 
 `all_scored_evidence` 保存每一条证据的文本、语义分数、最终分数、加分原因、是否返回以及返回排名。
