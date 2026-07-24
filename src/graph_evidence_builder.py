@@ -12,7 +12,6 @@ _TEXT_NODE_FIELDS = [
     "name",
     "definition",
     "entity_type",
-    "parent_category",
     "classification_dimension",
     "module",
 ]
@@ -46,7 +45,6 @@ def _node_text(entity: GraphEntity) -> str:
         "name": "概念名称",
         "definition": "定义",
         "entity_type": "业务类型",
-        "parent_category": "父类别",
         "classification_dimension": "分类维度",
         "module": "所属模块",
     }

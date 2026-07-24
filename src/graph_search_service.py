@@ -581,7 +581,6 @@ class GraphSearchService:
                 "neighbor_limit": Config.GRAPH_NEIGHBOR_LIMIT,
                 "max_evidence": Config.GRAPH_MAX_EVIDENCE,
             },
-            "parent_category_inference_enabled": False,
         }
 
     def close(self) -> None:
