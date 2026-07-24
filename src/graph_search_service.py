@@ -76,26 +76,14 @@ class GraphSearchService:
         self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
 
     @staticmethod
-    def _select_entity_candidates( #每个抽取实体会优先保留一个锚点，再补充歧义候选，避免前一个实体占满全部查询预算。
+    def _select_entity_candidates(
         candidates: list[EntityCandidate],
     ) -> list[EntityCandidate]:
-        if not candidates:
-            return []
-        selected = [candidates[0]]
-        if len(candidates) == 1:
-            return selected
-        if (
-            candidates[0].score - candidates[1].score
-            > Config.ENTITY_LINK_CONFIDENCE_GAP
-        ):
-            return selected
-        for candidate in candidates[1 : Config.ENTITY_LINK_MAX_CANDIDATES]:
-            if (
-                candidates[0].score - candidate.score
-                <= Config.ENTITY_LINK_CONFIDENCE_GAP
-            ):
-                selected.append(candidate)
-        return selected
+        return [
+            candidate
+            for candidate in candidates
+            if candidate.score >= Config.ENTITY_RETRIEVAL_MIN_SCORE
+        ][: Config.ENTITY_LINK_MAX_CANDIDATES]
 
     def _plan(
         self,
@@ -177,7 +165,7 @@ class GraphSearchService:
                     all_candidates.append(candidate)
 
         linked_ids: set[str] = set()
-        # 每个抽取实体先保留一个锚点，再补充得分接近的歧义候选。
+        # 每个抽取实体先保留一个锚点，再轮流补充其余可靠候选。
         for entity, candidates in selected_groups.items():
             if not candidates or len(linked_entities) >= Config.GRAPH_MAX_ANCHORS:
                 continue
