@@ -32,6 +32,26 @@ class EvidenceReranker:
     def _sort_key(item: Evidence) -> tuple[bool, float]:
         return item.kind == EvidenceKind.NODE, item.final_score
 
+    @staticmethod
+    def _searchable_attributes(item: Evidence) -> str:
+        values: list[str] = []
+        for entity in (item.source, item.target):
+            if entity is None:
+                continue
+            values.extend(
+                str(entity.properties.get(field, ""))
+                for field in (
+                    "name",
+                    "definition",
+                    "entity_type",
+                    "classification_dimension",
+                    "module",
+                )
+            )
+        if item.relation:
+            values.extend(str(value) for value in item.relation.values())
+        return " ".join(value for value in values if value)
+
     def rerank(
         self,
         question: str,
@@ -67,17 +87,10 @@ class EvidenceReranker:
             relation_bonus = float(
                 bool(item.relation_type and item.relation_type in plan.relation_hints)
             )
-            searchable_labels = " ".join(
-                [
-                    item.source.label if item.source else "",
-                    item.source.entity_type if item.source else "",
-                    item.target.label if item.target else "",
-                    item.target.entity_type if item.target else "",
-                ]
-            )
-            label_bonus = float(
+            searchable_attributes = self._searchable_attributes(item)
+            attribute_bonus = float(
                 any(
-                    keyword and keyword in searchable_labels
+                    keyword and keyword in searchable_attributes
                     for keyword in plan.keywords
                 )
             )
@@ -85,15 +98,15 @@ class EvidenceReranker:
                 semantic_score * Config.SEMANTIC_SCORE_WEIGHT
                 + entity_score * Config.ENTITY_SCORE_WEIGHT
                 + relation_bonus * Config.RELATION_BONUS_WEIGHT
-                + label_bonus * Config.LABEL_BONUS_WEIGHT
+                + attribute_bonus * Config.LABEL_BONUS_WEIGHT
             )
             reasons = [f"embedding={semantic_score:.4f}"]
             if entity_score:
                 reasons.append(f"entity={entity_score:.4f}")
             if relation_bonus:
                 reasons.append("relation_hint_exact")
-            if label_bonus:
-                reasons.append("label_keyword_match")
+            if attribute_bonus:
+                reasons.append("attribute_keyword_match")
             if item.kind == EvidenceKind.NODE:
                 reasons.append("selected_entity_node_preserved")
             item.semantic_score = round(semantic_score, 6)

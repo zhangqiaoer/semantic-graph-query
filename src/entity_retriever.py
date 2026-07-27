@@ -86,7 +86,7 @@ def _candidate(metadata: dict, score: float) -> EntityCandidate:
     )
 
 
-def _deduplicate(candidates: list[EntityCandidate]) -> list[EntityCandidate]:
+def _deduplicate(candidates: list[EntityCandidate]) -> list[EntityCandidate]:#同一个真实实体的多个候选，只保留最高分那个消除向量召回重复
     selected: dict[str, EntityCandidate] = {}
     for candidate in candidates:
         existing = selected.get(candidate.entity_id)

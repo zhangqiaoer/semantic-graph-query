@@ -15,13 +15,6 @@ _TEXT_NODE_FIELDS = [
     "classification_dimension",
     "module",
 ]
-_TEXT_RELATION_FIELDS = [
-    "relation_name_zh",
-    "relation_qualifier",
-    "remarks",
-    "subject_domain",
-]
-
 #标签
 def _business_label(labels: list[str]) -> str:
     preferred = [label for label in labels if label != "Concept"]#过滤 Concept 图谱太泛，这个标签没有任何意义
@@ -59,22 +52,28 @@ def _node_text(entity: GraphEntity) -> str:
 def _relation_text(
     source: GraphEntity,
     relation_type: str,
-    relation_properties: dict[str, Any],
     target: GraphEntity,
 ) -> str:
-    text = f"{source.name}通过关系“{relation_type}”指向{target.name}。"
-    details = [
-        str(relation_properties.get(field))
-        for field in _TEXT_RELATION_FIELDS
-        if relation_properties.get(field)
-    ]
-    if details:
-        text += "关系说明：" + "；".join(details) + "。"
-    if source.definition:
-        text += f"{source.name}的定义：{source.definition}。"
-    if target.definition:
-        text += f"{target.name}的定义：{target.definition}。"
-    return text
+    predicates = {
+        "属于": "属于",
+        "归属于模块": "归属于",
+        "适用于": "适用于",
+        "具有结构部位": "具有结构部位",
+        "发育于": "发育于",
+        "可能诱发": "可能诱发",
+        "可能导致": "可能导致",
+        "受……影响": "受到……影响",
+        "受……控制": "受到……控制",
+        "由……组成": "由……组成",
+        "用于查明": "用于查明",
+        "评价": "评价",
+        "对应防御建议": "对应防御建议",
+        "由……启动": "由……启动",
+    }
+    predicate = predicates.get(relation_type)
+    if predicate:
+        return f"{source.name}{predicate}{target.name}。"
+    return f"{source.name}与{target.name}存在“{relation_type}”关系。"
 
 #从 Neo4j 返回的多个实体节点中，筛选出属于当前 RetrievalPlan 查询目标的节点 ID
 def _matched_ids(plan: RetrievalPlan, *entities: GraphEntity) -> list[str]:
@@ -144,7 +143,7 @@ class GraphEvidenceBuilder:
                     ),
                     kind=EvidenceKind.EXPLICIT_RELATION,
                     text=_relation_text(
-                        source, relation_type, relation_properties, target
+                        source, relation_type, target
                     ),
                     matched_entity_ids=_matched_ids(plan, source, target),
                     relation_type=relation_type,
