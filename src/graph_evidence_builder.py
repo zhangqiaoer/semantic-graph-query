@@ -73,7 +73,7 @@ def _relation_text(
     predicate = predicates.get(relation_type)
     if predicate:
         return f"{source.name}{predicate}{target.name}。"
-    return f"{source.name}与{target.name}存在“{relation_type}”关系。"
+    return f"{source.name}{relation_type}{target.name}。"
 
 #从 Neo4j 返回的多个实体节点中，筛选出属于当前 RetrievalPlan 查询目标的节点 ID
 def _matched_ids(plan: RetrievalPlan, *entities: GraphEntity) -> list[str]:
