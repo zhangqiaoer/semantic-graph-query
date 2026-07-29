@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -64,15 +65,33 @@ RETURN labels(neighbor) AS source_labels,
 LIMIT $limit
 """.strip()
 
+
+def _query_with_params(query: str, params: dict[str, Any]) -> str:
+    """Render a readable log copy without changing the executed query."""
+
+    def replace(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in params:
+            return match.group(0)
+        value = params[name]
+        if isinstance(value, str):
+            return json.dumps(value, ensure_ascii=False)
+        return str(value)
+
+    return re.sub(r"\$([A-Za-z_]\w*)", replace, query)
+
 @dataclass(frozen=True)
 class QueryExecution:
     name: str
     params: dict[str, Any]
     records: list[dict[str, Any]]
+    query: str = ""
 
     def log_dict(self, include_records: bool = True) -> dict[str, Any]:
         result = {
             "name": self.name,
+            "query": self.query,
+            "query_with_params": _query_with_params(self.query, self.params),
             "params": self.params,
             "record_count": len(self.records),
         }
@@ -121,7 +140,12 @@ class GraphRepository:
         with self.driver.session(database=self.database) as session:
             result = session.run(query, parameters=params, timeout=self.timeout)
             records = [json_safe(record.data()) for record in result]
-        return QueryExecution(name=name, params=params, records=records)
+        return QueryExecution(
+            name=name,
+            params=params,
+            records=records,
+            query=query,
+        )
 
     def verify_connectivity(self) -> None:
         self.driver.verify_connectivity()
