@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import uuid
 from contextlib import asynccontextmanager
 from functools import partial
@@ -20,6 +21,16 @@ from src.schemas import QueryRequest
 
 
 logger = logging.getLogger(__name__)
+
+
+def _json_safe(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return 0.0
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    return value
 
 
 @asynccontextmanager
@@ -73,7 +84,7 @@ async def retrieval_plan(req: QueryRequest):
             None,
             partial(service.create_retrieval_plan, req.query, request_id),
         )
-        return result.model_dump(exclude_none=True)
+        return _json_safe(result.model_dump(exclude_none=True))
     except Exception:
         logger.exception("RetrievalPlan request failed; request_id=%s", request_id)
         raise HTTPException(
@@ -92,7 +103,7 @@ async def graph_search(req: QueryRequest):
             None,
             partial(service.search, req.query, request_id),
         )
-        return result.model_dump(exclude_none=True)
+        return _json_safe(result.model_dump(exclude_none=True))
     except Exception:
         logger.exception("Graph search request failed; request_id=%s", request_id)
         raise HTTPException(
