@@ -1,124 +1,612 @@
 {
   "relations": [
     {
-      "canonical_relation": "属于",
-      "source_labels": [
-        "Assessment",
-        "DefenseResponse",
-        "DeformationFeature",
-        "EarthMaterial",
-        "Hazard",
-        "HazardStructure",
-        "MitigationMeasure",
-        "MonitoringMethod",
-        "SurveyTestMethod",
-        "WeatherRiskWarning"
-      ],
-      "target_labels": [
-        "Assessment",
-        "DefenseResponse",
-        "DeformationFeature",
-        "EarthMaterial",
-        "Hazard",
-        "HazardStructure",
-        "MitigationMeasure",
-        "MonitoringMethod",
-        "SurveyTestMethod",
-        "WeatherRiskWarning"
-      ],
-      "aliases": ["归类为", "属于哪类", "上级类别", "下级类别", "分类"],
-      "description": "子级概念指向其父级概念"
-    },
-    {
       "canonical_relation": "归属于模块",
-      "source_labels": ["Concept"],
-      "target_labels": ["Module"],
-      "aliases": ["所属模块", "归属模块", "属于哪个模块"],
+      "target_labels": [
+        "Module"
+      ],
+      "source_labels": [
+        "Hazard",
+        "HazardStructure",
+        "EarthMaterial",
+        "GeoEnvironment",
+        "InfluenceFactor",
+        "DeformationFeature",
+        "Mechanism",
+        "InvestigationMethod",
+        "SurveyTestMethod",
+        "MonitoringMethod",
+        "WarningCriterion",
+        "Assessment",
+        "AssessmentIndicator",
+        "ExposedElement",
+        "DisasterConsequence",
+        "WeatherRiskWarning",
+        "MitigationMeasure",
+        "DefenseResponse"
+      ],
+      "aliases": [
+        "所属模块",
+        "归属模块",
+        "属于哪个模块"
+      ],
       "description": "业务概念指向其一级知识模块"
     },
     {
-      "canonical_relation": "适用于",
-      "source_labels": ["MitigationMeasure"],
-      "target_labels": ["Hazard", "GeoEnvironment", "HazardStructure"],
-      "aliases": ["适合", "适用", "可以采用", "可用于", "治理"],
-      "description": "防治措施适用于灾害、环境条件或灾害体结构"
+      "canonical_relation": "由……诱发",
+      "target_labels": [
+        "InfluenceFactor"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "属于",
+      "target_labels": [
+        "Hazard",
+        "HazardStructure",
+        "EarthMaterial",
+        "GeoEnvironment",
+        "InfluenceFactor",
+        "DeformationFeature",
+        "AssessmentIndicator",
+        "SurveyTestMethod",
+        "MonitoringMethod",
+        "Assessment",
+        "WeatherRiskWarning",
+        "MitigationMeasure",
+        "DefenseResponse",
+        "DisasterConsequence",
+        "InvestigationMethod",
+        "Mechanism"
+      ],
+      "source_labels": [
+        "Hazard",
+        "HazardStructure",
+        "EarthMaterial",
+        "GeoEnvironment",
+        "InfluenceFactor",
+        "DeformationFeature",
+        "SurveyTestMethod",
+        "MonitoringMethod",
+        "Assessment",
+        "AssessmentIndicator",
+        "WeatherRiskWarning",
+        "MitigationMeasure",
+        "DefenseResponse",
+        "DisasterConsequence",
+        "InvestigationMethod",
+        "Mechanism"
+      ],
+      "aliases": [
+        "归类为",
+        "属于哪类",
+        "上级类别",
+        "下级类别",
+        "分类"
+      ],
+      "description": "子级概念指向其父级概念"
     },
     {
       "canonical_relation": "具有结构部位",
-      "source_labels": ["Hazard"],
-      "target_labels": ["HazardStructure"],
-      "aliases": ["具有哪些部位", "结构部位", "包括哪些部位", "组成部位"],
+      "target_labels": [
+        "HazardStructure"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [
+        "具有哪些部位",
+        "结构部位",
+        "包括哪些部位",
+        "组成部位"
+      ],
       "description": "灾害类型指向其灾害体结构与部位"
     },
     {
       "canonical_relation": "发育于",
-      "source_labels": ["Hazard"],
-      "target_labels": ["EarthMaterial"],
-      "aliases": ["发育在", "形成于", "出现于", "所在岩土体"],
+      "target_labels": [
+        "GeoEnvironment",
+        "EarthMaterial"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [
+        "发育在",
+        "形成于",
+        "出现于",
+        "所在岩土体"
+      ],
       "description": "灾害类型发育于某类岩土体"
     },
     {
-      "canonical_relation": "可能诱发",
-      "source_labels": ["InfluenceFactor"],
-      "target_labels": ["Hazard"],
-      "aliases": ["诱发", "引发", "触发", "可能引起"],
-      "description": "影响因素可能诱发某种地质灾害"
-    },
-    {
-      "canonical_relation": "可能导致",
-      "source_labels": ["Mechanism"],
-      "target_labels": ["Hazard"],
-      "aliases": ["导致", "造成", "引起", "形成"],
-      "description": "形成机理可能导致某种地质灾害"
-    },
-    {
       "canonical_relation": "受……影响",
-      "source_labels": ["Hazard"],
-      "target_labels": ["GeoEnvironment"],
-      "aliases": ["受影响", "影响", "受到影响"],
+      "target_labels": [
+        "GeoEnvironment",
+        "InfluenceFactor",
+        "AssessmentIndicator",
+        "EarthMaterial"
+      ],
+      "source_labels": [
+        "Hazard",
+        "AssessmentIndicator",
+        "Mechanism",
+        "ExposedElement"
+      ],
+      "aliases": [
+        "受影响",
+        "影响",
+        "受到影响"
+      ],
       "description": "灾害类型受到孕灾地质环境条件影响"
     },
     {
       "canonical_relation": "受……控制",
-      "source_labels": ["Hazard"],
-      "target_labels": ["EarthMaterial"],
-      "aliases": ["受控制", "控制因素", "控制"],
+      "target_labels": [
+        "EarthMaterial",
+        "GeoEnvironment"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [
+        "受控制",
+        "控制因素",
+        "控制"
+      ],
       "description": "灾害类型受到岩土体或结构条件控制"
     },
     {
+      "canonical_relation": "可能导致",
+      "target_labels": [
+        "DisasterConsequence",
+        "Mechanism",
+        "DeformationFeature",
+        "Hazard"
+      ],
+      "source_labels": [
+        "Hazard",
+        "EarthMaterial",
+        "GeoEnvironment",
+        "Mechanism",
+        "InfluenceFactor",
+        "DeformationFeature"
+      ],
+      "aliases": [
+        "导致",
+        "造成",
+        "引起",
+        "形成"
+      ],
+      "description": "形成机理可能导致某种地质灾害"
+    },
+    {
+      "canonical_relation": "具有特征",
+      "target_labels": [
+        "DeformationFeature",
+        "AssessmentIndicator"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可能形成次生灾害",
+      "target_labels": [
+        "DisasterConsequence"
+      ],
+      "source_labels": [
+        "Hazard",
+        "DisasterConsequence"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "具有判据",
+      "target_labels": [
+        "WarningCriterion"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "具有形成机制",
+      "target_labels": [
+        "Mechanism"
+      ],
+      "source_labels": [
+        "Hazard",
+        "EarthMaterial"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可进行……评价",
+      "target_labels": [
+        "Assessment"
+      ],
+      "source_labels": [
+        "Hazard",
+        "GeoEnvironment",
+        "ExposedElement"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可通过……识别",
+      "target_labels": [
+        "InvestigationMethod"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可采用……勘查",
+      "target_labels": [
+        "SurveyTestMethod",
+        "InvestigationMethod"
+      ],
+      "source_labels": [
+        "Hazard",
+        "GeoEnvironment"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可采用……监测",
+      "target_labels": [
+        "MonitoringMethod"
+      ],
+      "source_labels": [
+        "Hazard",
+        "HazardStructure",
+        "DeformationFeature",
+        "AssessmentIndicator"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可采用……防治",
+      "target_labels": [
+        "MitigationMeasure"
+      ],
+      "source_labels": [
+        "Hazard",
+        "EarthMaterial"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
       "canonical_relation": "由……组成",
-      "source_labels": ["Hazard"],
-      "target_labels": ["EarthMaterial"],
-      "aliases": ["由什么组成", "组成", "构成", "物质组成"],
+      "target_labels": [
+        "EarthMaterial"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [
+        "由什么组成",
+        "组成",
+        "构成",
+        "物质组成"
+      ],
       "description": "灾害类型由某类岩土体组成"
     },
     {
+      "canonical_relation": "造成",
+      "target_labels": [
+        "DisasterConsequence"
+      ],
+      "source_labels": [
+        "Hazard"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可采用……测试",
+      "target_labels": [
+        "SurveyTestMethod",
+        "Assessment"
+      ],
+      "source_labels": [
+        "EarthMaterial",
+        "GeoEnvironment"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "驱动",
+      "target_labels": [
+        "Mechanism"
+      ],
+      "source_labels": [
+        "GeoEnvironment",
+        "InfluenceFactor",
+        "AssessmentIndicator"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "赋存于",
+      "target_labels": [
+        "EarthMaterial"
+      ],
+      "source_labels": [
+        "GeoEnvironment"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可能诱发",
+      "target_labels": [
+        "Hazard",
+        "Mechanism"
+      ],
+      "source_labels": [
+        "InfluenceFactor",
+        "GeoEnvironment"
+      ],
+      "aliases": [
+        "诱发",
+        "引发",
+        "触发",
+        "可能引起"
+      ],
+      "description": "影响因素可能诱发某种地质灾害"
+    },
+    {
+      "canonical_relation": "导致",
+      "target_labels": [
+        "DeformationFeature",
+        "Mechanism",
+        "DisasterConsequence"
+      ],
+      "source_labels": [
+        "InfluenceFactor",
+        "Mechanism"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "表征",
+      "target_labels": [
+        "Mechanism",
+        "AssessmentIndicator"
+      ],
+      "source_labels": [
+        "DeformationFeature",
+        "Mechanism",
+        "SurveyTestMethod"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "演化为",
+      "target_labels": [
+        "Mechanism"
+      ],
+      "source_labels": [
+        "DeformationFeature"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
       "canonical_relation": "用于查明",
-      "source_labels": ["SurveyTestMethod"],
-      "target_labels": ["HazardStructure"],
-      "aliases": ["查明", "用于调查", "探明", "识别"],
+      "target_labels": [
+        "HazardStructure"
+      ],
+      "source_labels": [
+        "SurveyTestMethod"
+      ],
+      "aliases": [
+        "查明",
+        "用于调查",
+        "探明",
+        "识别"
+      ],
       "description": "勘查与测试方法用于查明灾害体结构与部位"
     },
     {
+      "canonical_relation": "测量",
+      "target_labels": [
+        "AssessmentIndicator",
+        "DeformationFeature",
+        "WarningCriterion",
+        "GeoEnvironment"
+      ],
+      "source_labels": [
+        "SurveyTestMethod",
+        "MonitoringMethod"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
       "canonical_relation": "评价",
-      "source_labels": ["Assessment"],
-      "target_labels": ["Hazard"],
-      "aliases": ["评估", "评价方法", "风险评价"],
+      "target_labels": [
+        "Hazard"
+      ],
+      "source_labels": [
+        "Assessment"
+      ],
+      "aliases": [
+        "评估",
+        "评价方法",
+        "风险评价"
+      ],
       "description": "地质灾害评价方法指向其评价对象"
     },
     {
       "canonical_relation": "对应防御建议",
-      "source_labels": ["WeatherRiskWarning"],
-      "target_labels": ["MitigationMeasure"],
-      "aliases": ["防御建议", "对应措施", "应采取什么措施"],
+      "target_labels": [
+        "MitigationMeasure"
+      ],
+      "source_labels": [
+        "WeatherRiskWarning"
+      ],
+      "aliases": [
+        "防御建议",
+        "对应措施",
+        "应采取什么措施"
+      ],
       "description": "气象风险预警指向对应的防治建议"
     },
     {
+      "canonical_relation": "适用于",
+      "target_labels": [
+        "Hazard",
+        "EarthMaterial",
+        "GeoEnvironment",
+        "HazardStructure",
+        "ExposedElement",
+        "Mechanism"
+      ],
+      "source_labels": [
+        "MitigationMeasure",
+        "Mechanism",
+        "SurveyTestMethod"
+      ],
+      "aliases": [
+        "适合",
+        "适用",
+        "可以采用",
+        "可用于",
+        "治理"
+      ],
+      "description": "防治措施适用于灾害、环境条件或灾害体结构"
+    },
+    {
       "canonical_relation": "由……启动",
-      "source_labels": ["DefenseResponse"],
-      "target_labels": ["WeatherRiskWarning"],
-      "aliases": ["启动", "触发响应", "启动条件"],
+      "target_labels": [
+        "WeatherRiskWarning"
+      ],
+      "source_labels": [
+        "DefenseResponse"
+      ],
+      "aliases": [
+        "启动",
+        "触发响应",
+        "启动条件"
+      ],
       "description": "防御响应由气象风险预警启动"
+    },
+    {
+      "canonical_relation": "使用指标",
+      "target_labels": [
+        "AssessmentIndicator"
+      ],
+      "source_labels": [
+        "WarningCriterion",
+        "Assessment"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "包含",
+      "target_labels": [
+        "WarningCriterion"
+      ],
+      "source_labels": [
+        "Assessment"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "用于控制",
+      "target_labels": [
+        "GeoEnvironment",
+        "AssessmentIndicator"
+      ],
+      "source_labels": [
+        "MitigationMeasure"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "共同作用于",
+      "target_labels": [
+        "Hazard"
+      ],
+      "source_labels": [
+        "InfluenceFactor"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "影响",
+      "target_labels": [
+        "Mechanism",
+        "ExposedElement"
+      ],
+      "source_labels": [
+        "InfluenceFactor",
+        "DisasterConsequence"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "可能表征",
+      "target_labels": [
+        "Hazard"
+      ],
+      "source_labels": [
+        "DeformationFeature"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "保护",
+      "target_labels": [
+        "ExposedElement"
+      ],
+      "source_labels": [
+        "MitigationMeasure",
+        "DefenseResponse"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
+    },
+    {
+      "canonical_relation": "控制",
+      "target_labels": [
+        "Mechanism"
+      ],
+      "source_labels": [
+        "AssessmentIndicator"
+      ],
+      "aliases": [],
+      "description": "Neo4j 导出的真实业务关系"
     }
   ]
 }
