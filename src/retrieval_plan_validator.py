@@ -59,6 +59,9 @@ def validate_retrieval_plan(
     if not entities:
         return unsupported_plan("未能从当前知识图谱中识别出可靠的查询实体")
 
+    # RetrievalPlan 最多保留 15 个实体，复杂问题先截断。
+    entities = entities[:15]
+
     canonical_hints, unresolved_hints = resolver.resolve(
         extraction.relations
     )

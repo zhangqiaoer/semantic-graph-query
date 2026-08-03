@@ -16,7 +16,12 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
     right_norm = math.sqrt(sum(value * value for value in right))
     if not left_norm or not right_norm:
         return 0.0
-    return dot / (left_norm * right_norm)
+    score = dot / (left_norm * right_norm)
+    return score if math.isfinite(score) else 0.0
+
+
+def finite_score(value: float, default: float = 0.0) -> float:
+    return value if math.isfinite(value) else default
 
 
 class EvidenceReranker:
@@ -75,7 +80,7 @@ class EvidenceReranker:
         entity_scores = {item.entity_id: item.score for item in plan.entities}
 
         for item, vector in zip(evidence, evidence_vectors):
-            semantic_score = max(0.0, cosine_similarity(query_vector, vector))
+            semantic_score = max(0.0, finite_score(cosine_similarity(query_vector, vector)))
             entity_score = max(
                 (
                     entity_scores[entity_id]
@@ -142,7 +147,7 @@ class EvidenceReranker:
                 )
                 reranker_used = True
                 for item, reranker_score in zip(selected, reranker_scores):
-                    normalized_score = max(0.0, min(1.0, reranker_score))
+                    normalized_score = max(0.0, min(1.0, finite_score(reranker_score)))
                     item.metadata["reranker_score"] = round(
                         normalized_score,
                         6,
