@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+from numbers import Real
 import uuid
 from contextlib import asynccontextmanager
 from functools import partial
@@ -24,11 +25,11 @@ logger = logging.getLogger(__name__)
 
 
 def _json_safe(value):
-    if isinstance(value, float) and not math.isfinite(value):
+    if isinstance(value, Real) and not math.isfinite(float(value)):
         return 0.0
     if isinstance(value, dict):
         return {key: _json_safe(item) for key, item in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_json_safe(item) for item in value]
     return value
 
