@@ -128,6 +128,16 @@ class Evidence(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class EvidenceAgentDecision(BaseModel):
+    """LLM 对候选 Evidence 的过滤和下一轮检索决策。"""
+
+    answerable: bool
+    selected_evidence_ids: list[str] = Field(default_factory=list, max_length=30)
+    missing_info: list[str] = Field(default_factory=list, max_length=8)
+    expansion_scope: str = Field(default="none", pattern="^(none|two_hop)$")
+    reason: str | None = None
+
+
 class RerankResult(BaseModel):
     """Evidence 重排后的列表、数量及截断状态。"""
 
