@@ -464,7 +464,7 @@ class GraphSearchService:
             expansion_rounds = 0
             if Config.EVIDENCE_AGENT_ENABLED and reranked.evidence:
                 try:
-                    agent_decision = self.evidence_agent.judge(question, reranked.evidence)
+                    agent_decision = self.evidence_agent.judge(question, reranked.evidence, {item.entity_id for item in plan.entities})
                     details["evidence_agent_round_0"] = agent_decision.model_dump()
                     while (
                         not agent_decision.answerable
@@ -472,15 +472,11 @@ class GraphSearchService:
                         and expansion_rounds < Config.EVIDENCE_AGENT_MAX_ROUNDS - 1
                     ):
                         anchor_ids = {item.entity_id for item in plan.entities}
-                        expand_ids = []
-                        for item in reranked.evidence:
-                            for endpoint in (item.source, item.target):
-                                if endpoint and endpoint.entity_id and endpoint.entity_id not in anchor_ids and endpoint.entity_id not in expand_ids:
-                                    expand_ids.append(endpoint.entity_id)
-                                if len(expand_ids) >= Config.EVIDENCE_AGENT_MAX_EXPANSION_NODES:
-                                    break
-                            if len(expand_ids) >= Config.EVIDENCE_AGENT_MAX_EXPANSION_NODES:
-                                break
+                        expand_ids = [
+                            entity_id
+                            for entity_id in agent_decision.expand_entity_ids
+                            if entity_id not in anchor_ids
+                        ][: Config.EVIDENCE_AGENT_MAX_EXPANSION_NODES]
                         if not expand_ids:
                             break
                         expansion_rounds += 1
@@ -491,7 +487,7 @@ class GraphSearchService:
                                 raw_evidence.extend(self.evidence_builder.build_relation_evidence(execution.records, plan))
                         raw_evidence = self.evidence_builder.deduplicate(raw_evidence)[-Config.GRAPH_MAX_EVIDENCE:]
                         reranked = self.reranker.rerank(question, raw_evidence, plan, query_embedding)
-                        agent_decision = self.evidence_agent.judge(question, reranked.evidence)
+                        agent_decision = self.evidence_agent.judge(question, reranked.evidence, {item.entity_id for item in plan.entities})
                         details[f"evidence_agent_round_{expansion_rounds}"] = agent_decision.model_dump()
                 except Exception as agent_error:
                     details["evidence_agent_error"] = {"type": type(agent_error).__name__, "message": str(agent_error)}

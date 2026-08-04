@@ -132,7 +132,9 @@ class EvidenceAgentDecision(BaseModel):
     """LLM 对候选 Evidence 的过滤和下一轮检索决策。"""
 
     answerable: bool
+    coverage: str = Field(default="insufficient", pattern="^(complete|partial|insufficient)$")
     selected_evidence_ids: list[str] = Field(default_factory=list, max_length=30)
+    expand_entity_ids: list[str] = Field(default_factory=list, max_length=20)
     missing_info: list[str] = Field(default_factory=list, max_length=8)
     expansion_scope: str = Field(default="none", pattern="^(none|two_hop)$")
     reason: str | None = None
