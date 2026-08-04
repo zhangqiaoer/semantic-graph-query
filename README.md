@@ -130,7 +130,7 @@ EMBEDDING_DIM=1024
 ```bash
 uv sync
 uv run python scripts/seed_chromadb.py --sync
-uv run uvicorn src.api_server:app --host 0.0.0.0 --port 8001
+uv run uvicorn src.api_server:app --host 0.0.0.0 --port 8002
 ```
 
 ## Docker 部署
@@ -169,14 +169,14 @@ docker compose up -d --build
 ### 健康检查
 
 ```bash
-curl -sS http://127.0.0.1:8001/health
-curl -sS http://127.0.0.1:8001/ready
+curl -sS http://127.0.0.1:8002/health
+curl -sS http://127.0.0.1:8002/ready
 ```
 
 ### RetrievalPlan
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8001/api/retrieval-plan \
+curl -sS -X POST http://127.0.0.1:8002/api/retrieval-plan \
   -H "Content-Type: application/json" \
   -d '{"query":"哪些因素可能诱发滑坡？","session_id":"manual-test"}' \
   | python3 -m json.tool --no-ensure-ascii
@@ -187,7 +187,7 @@ curl -sS -X POST http://127.0.0.1:8001/api/retrieval-plan \
 ### 图语义检索
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8001/api/graph-search \
+curl -sS -X POST http://127.0.0.1:8002/api/graph-search \
   -H "Content-Type: application/json" \
   -d '{"query":"哪些因素可能诱发滑坡？","session_id":"manual-test"}' \
   | python3 -m json.tool --no-ensure-ascii

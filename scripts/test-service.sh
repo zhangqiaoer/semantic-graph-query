@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-http://127.0.0.1:8001}"
+BASE_URL="${BASE_URL:-http://127.0.0.1:8002}"
 
 curl -fsS "$BASE_URL/health"
 printf "\n"

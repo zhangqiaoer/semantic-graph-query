@@ -214,7 +214,7 @@ log/graph_search/YYYY-MM-DD/<timestamp>_<request_id>.json
 说明实体抽取成功，但正式容器的 ChromaDB 未入库或集合不可用。检查：
 
 ```bash
-curl http://127.0.0.1:8001/ready
+curl http://127.0.0.1:8002/ready
 ```
 
 如果实体数量为空，执行：
