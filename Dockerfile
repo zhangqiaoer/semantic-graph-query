@@ -28,5 +28,5 @@ EXPOSE 8002
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/ready', timeout=4)" || exit 1
 
-CMD ["uvicorn", "src.api_server:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["uvicorn", "src.api_server:app", "--host", "0.0.0.0", "--port", "8002"]
 
