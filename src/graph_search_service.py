@@ -14,6 +14,7 @@ from src.entity_retriever import (
     create_entity_retriever,
 )
 from src.evidence_reranker import EvidenceReranker
+from src.evidence_agent import EvidenceAgent
 from src.graph_evidence_builder import GraphEvidenceBuilder
 from src.graph_repository import GraphRepository, QueryExecution, fixed_query_summary
 from src.llm_client import (
@@ -73,6 +74,7 @@ class GraphSearchService:
         self.repository = repository or GraphRepository()#实例化加载图数据库
         self.evidence_builder = GraphEvidenceBuilder()#创建evidence对象
         self.reranker = EvidenceReranker(self.embedding)#实例化证据重排序，用的跟前面一样的embedding模型
+        self.evidence_agent = EvidenceAgent()
         self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
 
     @staticmethod
@@ -457,6 +459,46 @@ class GraphSearchService:
                 }
                 reranked = self._fallback_rerank(raw_evidence)
             details["reranker"] = reranked.details
+            agent_decision = None
+            expansion_used = False
+            expansion_rounds = 0
+            if Config.EVIDENCE_AGENT_ENABLED and reranked.evidence:
+                try:
+                    agent_decision = self.evidence_agent.judge(question, reranked.evidence)
+                    details["evidence_agent_round_0"] = agent_decision.model_dump()
+                    while (
+                        not agent_decision.answerable
+                        and agent_decision.expansion_scope == "two_hop"
+                        and expansion_rounds < Config.EVIDENCE_AGENT_MAX_ROUNDS - 1
+                    ):
+                        anchor_ids = {item.entity_id for item in plan.entities}
+                        expand_ids = []
+                        for item in reranked.evidence:
+                            for endpoint in (item.source, item.target):
+                                if endpoint and endpoint.entity_id and endpoint.entity_id not in anchor_ids and endpoint.entity_id not in expand_ids:
+                                    expand_ids.append(endpoint.entity_id)
+                                if len(expand_ids) >= Config.EVIDENCE_AGENT_MAX_EXPANSION_NODES:
+                                    break
+                            if len(expand_ids) >= Config.EVIDENCE_AGENT_MAX_EXPANSION_NODES:
+                                break
+                        if not expand_ids:
+                            break
+                        expansion_rounds += 1
+                        expansion_used = True
+                        for entity_id in expand_ids:
+                            for execution in self.repository.get_neighborhood(entity_id):
+                                executions.append(execution)
+                                raw_evidence.extend(self.evidence_builder.build_relation_evidence(execution.records, plan))
+                        raw_evidence = self.evidence_builder.deduplicate(raw_evidence)[-Config.GRAPH_MAX_EVIDENCE:]
+                        reranked = self.reranker.rerank(question, raw_evidence, plan, query_embedding)
+                        agent_decision = self.evidence_agent.judge(question, reranked.evidence)
+                        details[f"evidence_agent_round_{expansion_rounds}"] = agent_decision.model_dump()
+                except Exception as agent_error:
+                    details["evidence_agent_error"] = {"type": type(agent_error).__name__, "message": str(agent_error)}
+            if agent_decision and agent_decision.selected_evidence_ids:
+                selected = set(agent_decision.selected_evidence_ids)
+                reranked.evidence = [item for item in reranked.evidence if item.evidence_id in selected]
+                reranked.returned_evidence_count = len(reranked.evidence)
             details["rerank_ms"] = round(
                 (time.perf_counter() - rerank_started) * 1000, 2
             )
@@ -484,6 +526,9 @@ class GraphSearchService:
                 truncated=reranked.truncated,
                 duration_ms=duration_ms,
                 debug=debug,
+                evidence_agent=agent_decision,
+                expansion_used=expansion_used,
+                expansion_rounds=expansion_rounds,
             )
             self.result_logger.log(
                 {

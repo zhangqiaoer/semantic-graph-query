@@ -198,3 +198,6 @@ class GraphSearchResult(BaseModel):
     error: str | None = None
     duration_ms: float
     debug: dict[str, Any] | None = None
+    evidence_agent: EvidenceAgentDecision | None = None
+    expansion_used: bool = False
+    expansion_rounds: int = 0
