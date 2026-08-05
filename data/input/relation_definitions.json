@@ -2,11 +2,27 @@
   "relations": [
     {
       "canonical_relation": "归属于模块",
+      "source_labels": [
+        "WarningCriterion",
+        "SurveyTestMethod",
+        "Assessment",
+        "GeoEnvironment",
+        "ExposedElement",
+        "DisasterConsequence",
+        "InfluenceFactor",
+        "AssessmentIndicator",
+        "Mechanism",
+        "DeformationFeature",
+        "MitigationMeasure",
+        "HazardStructure",
+        "MonitoringMethod",
+        "Hazard",
+        "EarthMaterial",
+        "InvestigationMethod",
+        "DefenseResponse"
+      ],
       "target_labels": [
         "Module"
-      ],
-      "source_labels": [
-        "Concept"
       ],
       "aliases": [
         "所属模块",
@@ -16,152 +32,35 @@
       "description": "业务概念归属于一个一级知识模块，用于表达知识体系归属，不表示概念之间的业务因果关系。"
     },
     {
-      "canonical_relation": "由……诱发",
-      "target_labels": [
-        "InfluenceFactor"
-      ],
+      "canonical_relation": "使用指标",
       "source_labels": [
-        "Hazard"
+        "WarningCriterion",
+        "Assessment"
+      ],
+      "target_labels": [
+        "AssessmentIndicator"
       ],
       "aliases": [
-        "诱发",
-        "由什么诱发",
-        "诱发因素"
+        "使用指标",
+        "采用指标"
       ],
-      "description": "地质灾害受到某种影响因素诱发，关系方向为地质灾害指向影响因素。"
-    },
-    {
-      "canonical_relation": "属于",
-      "target_labels": [
-        "Hazard",
-        "HazardStructure",
-        "EarthMaterial",
-        "GeoEnvironment",
-        "InfluenceFactor",
-        "DeformationFeature",
-        "AssessmentIndicator",
-        "SurveyTestMethod",
-        "MonitoringMethod",
-        "Assessment",
-        "WeatherRiskWarning",
-        "MitigationMeasure",
-        "DefenseResponse",
-        "DisasterConsequence",
-        "InvestigationMethod",
-        "Mechanism"
-      ],
-      "source_labels": [
-        "Hazard",
-        "HazardStructure",
-        "EarthMaterial",
-        "GeoEnvironment",
-        "InfluenceFactor",
-        "DeformationFeature",
-        "SurveyTestMethod",
-        "MonitoringMethod",
-        "Assessment",
-        "AssessmentIndicator",
-        "WeatherRiskWarning",
-        "MitigationMeasure",
-        "DefenseResponse",
-        "DisasterConsequence",
-        "InvestigationMethod",
-        "Mechanism"
-      ],
-      "aliases": [
-        "归类为",
-        "属于哪类",
-        "上级类别",
-        "下级类别",
-        "分类"
-      ],
-      "description": "子级业务概念属于上位业务概念，用于表达同一知识分类体系中的层级归属。"
-    },
-    {
-      "canonical_relation": "具有结构部位",
-      "target_labels": [
-        "HazardStructure"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "具有哪些部位",
-        "结构部位",
-        "包括哪些部位",
-        "组成部位"
-      ],
-      "description": "地质灾害具有相应的灾害体结构或组成部位。"
-    },
-    {
-      "canonical_relation": "发育于",
-      "target_labels": [
-        "GeoEnvironment",
-        "EarthMaterial"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "发育在",
-        "形成于",
-        "出现于",
-        "所在岩土体"
-      ],
-      "description": "地质灾害发育于相应的孕灾地质环境或岩土体类型。"
-    },
-    {
-      "canonical_relation": "受……影响",
-      "target_labels": [
-        "GeoEnvironment",
-        "InfluenceFactor",
-        "AssessmentIndicator",
-        "EarthMaterial"
-      ],
-      "source_labels": [
-        "Hazard",
-        "AssessmentIndicator",
-        "Mechanism",
-        "ExposedElement"
-      ],
-      "aliases": [
-        "受影响",
-        "影响",
-        "受到影响"
-      ],
-      "description": "地质灾害、评价指标或承灾体受到地质环境、影响因素或相关指标影响。"
-    },
-    {
-      "canonical_relation": "受……控制",
-      "target_labels": [
-        "EarthMaterial",
-        "GeoEnvironment"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "受控制",
-        "控制因素",
-        "控制"
-      ],
-      "description": "地质灾害受到岩土体或地质环境条件控制。"
+      "description": "预警判据或评价方法使用相应的评价指标。"
     },
     {
       "canonical_relation": "可能导致",
-      "target_labels": [
-        "DisasterConsequence",
-        "Mechanism",
-        "DeformationFeature",
-        "Hazard"
-      ],
       "source_labels": [
+        "InfluenceFactor",
+        "Mechanism",
         "Hazard",
         "EarthMaterial",
         "GeoEnvironment",
-        "Mechanism",
-        "InfluenceFactor",
         "DeformationFeature"
+      ],
+      "target_labels": [
+        "Mechanism",
+        "DeformationFeature",
+        "DisasterConsequence",
+        "Hazard"
       ],
       "aliases": [
         "导致",
@@ -172,370 +71,17 @@
       "description": "灾害、岩土体、环境、机理或变形特征可能导致灾害后果、变形特征、形成机理或其他地质灾害。"
     },
     {
-      "canonical_relation": "具有特征",
-      "target_labels": [
-        "DeformationFeature",
-        "AssessmentIndicator"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "特征",
-        "有哪些特征",
-        "表现为"
-      ],
-      "description": "地质灾害具有相应的变形破坏特征或评价指标特征。"
-    },
-    {
-      "canonical_relation": "可能形成次生灾害",
-      "target_labels": [
-        "DisasterConsequence"
-      ],
-      "source_labels": [
-        "Hazard",
-        "DisasterConsequence"
-      ],
-      "aliases": [
-        "次生灾害",
-        "形成次生灾害",
-        "引发次生灾害"
-      ],
-      "description": "地质灾害或灾害后果可能进一步形成次生灾害后果。"
-    },
-    {
-      "canonical_relation": "具有判据",
-      "target_labels": [
-        "WarningCriterion"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "判据",
-        "预警判据",
-        "预警指标"
-      ],
-      "description": "地质灾害具有用于识别、监测或预警的判据。"
-    },
-    {
-      "canonical_relation": "具有形成机制",
-      "target_labels": [
-        "Mechanism"
-      ],
-      "source_labels": [
-        "Hazard",
-        "EarthMaterial"
-      ],
-      "aliases": [
-        "形成机制",
-        "形成机理",
-        "机理"
-      ],
-      "description": "地质灾害或岩土体具有相应的形成机制。"
-    },
-    {
-      "canonical_relation": "可进行……评价",
-      "target_labels": [
-        "Assessment"
-      ],
-      "source_labels": [
-        "Hazard",
-        "GeoEnvironment",
-        "ExposedElement"
-      ],
-      "aliases": [
-        "评价",
-        "评估",
-        "进行评价"
-      ],
-      "description": "地质灾害、孕灾环境或承灾体可以作为评价对象开展相关评价。"
-    },
-    {
-      "canonical_relation": "可通过……识别",
-      "target_labels": [
-        "InvestigationMethod"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "识别",
-        "调查识别",
-        "识别方法"
-      ],
-      "description": "地质灾害可以通过调查识别方法进行识别。"
-    },
-    {
-      "canonical_relation": "可采用……勘查",
-      "target_labels": [
-        "SurveyTestMethod",
-        "InvestigationMethod"
-      ],
-      "source_labels": [
-        "Hazard",
-        "GeoEnvironment"
-      ],
-      "aliases": [
-        "勘查",
-        "勘查方法"
-      ],
-      "description": "地质灾害或孕灾环境可以采用相应的勘查方法进行调查。"
-    },
-    {
-      "canonical_relation": "可采用……监测",
-      "target_labels": [
-        "MonitoringMethod"
-      ],
-      "source_labels": [
-        "Hazard",
-        "HazardStructure",
-        "DeformationFeature",
-        "AssessmentIndicator"
-      ],
-      "aliases": [
-        "监测",
-        "监测方法"
-      ],
-      "description": "地质灾害、结构部位、变形特征或评价指标可以采用相应的监测方法进行监测。"
-    },
-    {
-      "canonical_relation": "可采用……防治",
-      "target_labels": [
-        "MitigationMeasure"
-      ],
-      "source_labels": [
-        "Hazard",
-        "EarthMaterial"
-      ],
-      "aliases": [
-        "防治",
-        "治理措施",
-        "防治措施"
-      ],
-      "description": "地质灾害或岩土体可以采用相应的防治措施进行治理或防护。"
-    },
-    {
-      "canonical_relation": "由……组成",
-      "target_labels": [
-        "EarthMaterial"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "由什么组成",
-        "组成",
-        "构成",
-        "物质组成"
-      ],
-      "description": "地质灾害由相应的岩土体类型组成。"
-    },
-    {
-      "canonical_relation": "造成",
-      "target_labels": [
-        "DisasterConsequence"
-      ],
-      "source_labels": [
-        "Hazard"
-      ],
-      "aliases": [
-        "造成",
-        "灾害后果",
-        "造成损失"
-      ],
-      "description": "地质灾害造成相应的灾害后果或损失。"
-    },
-    {
-      "canonical_relation": "可采用……测试",
-      "target_labels": [
-        "SurveyTestMethod",
-        "Assessment"
-      ],
-      "source_labels": [
-        "EarthMaterial",
-        "GeoEnvironment"
-      ],
-      "aliases": [
-        "测试",
-        "测试方法"
-      ],
-      "description": "岩土体或孕灾环境可以采用相应的测试方法进行测试。"
-    },
-    {
-      "canonical_relation": "驱动",
-      "target_labels": [
-        "Mechanism"
-      ],
-      "source_labels": [
-        "GeoEnvironment",
-        "InfluenceFactor",
-        "AssessmentIndicator"
-      ],
-      "aliases": [
-        "驱动",
-        "驱动因素"
-      ],
-      "description": "孕灾环境、影响因素或评价指标对形成机制具有驱动作用。"
-    },
-    {
-      "canonical_relation": "赋存于",
-      "target_labels": [
-        "EarthMaterial"
-      ],
-      "source_labels": [
-        "GeoEnvironment"
-      ],
-      "aliases": [
-        "赋存",
-        "存在于"
-      ],
-      "description": "孕灾地质环境中的物质或介质赋存于相应的岩土体类型中。"
-    },
-    {
-      "canonical_relation": "可能诱发",
-      "target_labels": [
-        "Hazard",
-        "Mechanism"
-      ],
-      "source_labels": [
-        "InfluenceFactor",
-        "GeoEnvironment"
-      ],
-      "aliases": [
-        "诱发",
-        "引发",
-        "触发",
-        "可能引起"
-      ],
-      "description": "影响因素或孕灾环境可能诱发地质灾害或相关形成机制。"
-    },
-    {
-      "canonical_relation": "导致",
-      "target_labels": [
-        "DeformationFeature",
-        "Mechanism",
-        "DisasterConsequence"
-      ],
-      "source_labels": [
-        "InfluenceFactor",
-        "Mechanism"
-      ],
-      "aliases": [
-        "导致",
-        "引起"
-      ],
-      "description": "影响因素或形成机理导致变形特征、形成机理或灾害后果。"
-    },
-    {
-      "canonical_relation": "表征",
-      "target_labels": [
-        "Mechanism",
-        "AssessmentIndicator"
-      ],
-      "source_labels": [
-        "DeformationFeature",
-        "Mechanism",
-        "SurveyTestMethod"
-      ],
-      "aliases": [
-        "表征",
-        "反映"
-      ],
-      "description": "变形特征、形成机理或勘查测试方法表征形成机制或评价指标。"
-    },
-    {
-      "canonical_relation": "演化为",
-      "target_labels": [
-        "Mechanism"
-      ],
-      "source_labels": [
-        "DeformationFeature"
-      ],
-      "aliases": [
-        "演化",
-        "演变为"
-      ],
-      "description": "变形破坏特征沿演化过程发展为相应的形成机制。"
-    },
-    {
-      "canonical_relation": "用于查明",
-      "target_labels": [
-        "HazardStructure"
-      ],
-      "source_labels": [
-        "SurveyTestMethod"
-      ],
-      "aliases": [
-        "查明",
-        "用于调查",
-        "探明",
-        "识别"
-      ],
-      "description": "勘查与测试方法用于查明灾害体结构与部位。"
-    },
-    {
-      "canonical_relation": "测量",
-      "target_labels": [
-        "AssessmentIndicator",
-        "DeformationFeature",
-        "WarningCriterion",
-        "GeoEnvironment"
-      ],
-      "source_labels": [
-        "SurveyTestMethod",
-        "MonitoringMethod"
-      ],
-      "aliases": [
-        "测量",
-        "测定"
-      ],
-      "description": "勘查测试方法或监测方法用于测量评价指标、变形特征、预警判据或地质环境。"
-    },
-    {
-      "canonical_relation": "评价",
-      "target_labels": [
-        "Hazard"
-      ],
-      "source_labels": [
-        "Assessment"
-      ],
-      "aliases": [
-        "评估",
-        "评价方法",
-        "风险评价"
-      ],
-      "description": "地质灾害评价方法用于评价相应的地质灾害对象。"
-    },
-    {
-      "canonical_relation": "对应防御建议",
-      "target_labels": [
-        "MitigationMeasure"
-      ],
-      "source_labels": [
-        "WeatherRiskWarning"
-      ],
-      "aliases": [
-        "防御建议",
-        "对应措施",
-        "应采取什么措施"
-      ],
-      "description": "气象风险预警对应相应的地质灾害防治或防御建议。"
-    },
-    {
       "canonical_relation": "适用于",
-      "target_labels": [
-        "Hazard",
-        "EarthMaterial",
-        "GeoEnvironment",
-        "HazardStructure",
-        "ExposedElement",
-        "Mechanism"
-      ],
       "source_labels": [
         "MitigationMeasure",
         "Mechanism",
         "SurveyTestMethod"
+      ],
+      "target_labels": [
+        "Hazard",
+        "ExposedElement",
+        "EarthMaterial",
+        "Mechanism"
       ],
       "aliases": [
         "适合",
@@ -547,57 +93,287 @@
       "description": "防治措施、形成机制或勘查测试方法适用于相应的灾害、环境、结构、承灾体或方法对象。"
     },
     {
-      "canonical_relation": "由……启动",
-      "target_labels": [
-        "WeatherRiskWarning"
-      ],
+      "canonical_relation": "导致",
       "source_labels": [
-        "DefenseResponse"
+        "Mechanism",
+        "InfluenceFactor"
+      ],
+      "target_labels": [
+        "DeformationFeature",
+        "DisasterConsequence",
+        "Mechanism"
       ],
       "aliases": [
-        "启动",
-        "触发响应",
-        "启动条件"
+        "导致",
+        "引起"
       ],
-      "description": "防御响应由相应的气象风险预警启动。"
+      "description": "影响因素或形成机理导致变形特征、形成机理或灾害后果。"
     },
     {
-      "canonical_relation": "使用指标",
+      "canonical_relation": "演化为",
+      "source_labels": [
+        "DeformationFeature"
+      ],
       "target_labels": [
+        "Mechanism"
+      ],
+      "aliases": [
+        "演化",
+        "演变为"
+      ],
+      "description": "变形破坏特征沿演化过程发展为相应的形成机制。"
+    },
+    {
+      "canonical_relation": "具有特征",
+      "source_labels": [
+        "Hazard"
+      ],
+      "target_labels": [
+        "DeformationFeature",
         "AssessmentIndicator"
       ],
-      "source_labels": [
-        "WarningCriterion",
-        "Assessment"
-      ],
       "aliases": [
-        "使用指标",
-        "采用指标"
+        "特征",
+        "有哪些特征",
+        "表现为"
       ],
-      "description": "预警判据或评价方法使用相应的评价指标。"
+      "description": "地质灾害具有相应的变形破坏特征或评价指标特征。"
     },
     {
-      "canonical_relation": "包含",
+      "canonical_relation": "具有结构部位",
+      "source_labels": [
+        "Hazard"
+      ],
+      "target_labels": [
+        "HazardStructure"
+      ],
+      "aliases": [
+        "具有哪些部位",
+        "结构部位",
+        "包括哪些部位",
+        "组成部位"
+      ],
+      "description": "地质灾害具有相应的灾害体结构或组成部位。"
+    },
+    {
+      "canonical_relation": "发育于",
+      "source_labels": [
+        "Hazard",
+        "DisasterConsequence"
+      ],
+      "target_labels": [
+        "EarthMaterial",
+        "GeoEnvironment"
+      ],
+      "aliases": [
+        "发育在",
+        "形成于",
+        "出现于",
+        "所在岩土体"
+      ],
+      "description": "地质灾害发育于相应的孕灾地质环境或岩土体类型。"
+    },
+    {
+      "canonical_relation": "受……影响",
+      "source_labels": [
+        "Hazard",
+        "AssessmentIndicator",
+        "Mechanism",
+        "ExposedElement"
+      ],
+      "target_labels": [
+        "InfluenceFactor",
+        "AssessmentIndicator",
+        "GeoEnvironment",
+        "EarthMaterial"
+      ],
+      "aliases": [
+        "受影响",
+        "影响",
+        "受到影响"
+      ],
+      "description": "地质灾害、评价指标或承灾体受到地质环境、影响因素或相关指标影响。"
+    },
+    {
+      "canonical_relation": "可能形成次生灾害",
+      "source_labels": [
+        "Hazard",
+        "DisasterConsequence"
+      ],
+      "target_labels": [
+        "DisasterConsequence"
+      ],
+      "aliases": [
+        "次生灾害",
+        "形成次生灾害",
+        "引发次生灾害"
+      ],
+      "description": "地质灾害或灾害后果可能进一步形成次生灾害后果。"
+    },
+    {
+      "canonical_relation": "由……诱发",
+      "source_labels": [
+        "Hazard"
+      ],
+      "target_labels": [
+        "InfluenceFactor"
+      ],
+      "aliases": [
+        "诱发",
+        "由什么诱发",
+        "诱发因素"
+      ],
+      "description": "地质灾害受到某种影响因素诱发，关系方向为地质灾害指向影响因素。"
+    },
+    {
+      "canonical_relation": "具有判据",
+      "source_labels": [
+        "Hazard"
+      ],
       "target_labels": [
         "WarningCriterion"
       ],
+      "aliases": [
+        "判据",
+        "预警判据",
+        "预警指标"
+      ],
+      "description": "地质灾害具有用于识别、监测或预警的判据。"
+    },
+    {
+      "canonical_relation": "属于",
       "source_labels": [
+        "Hazard",
+        "GeoEnvironment",
+        "Mechanism",
+        "EarthMaterial",
+        "HazardStructure",
+        "DeformationFeature",
+        "Assessment",
+        "InfluenceFactor",
+        "DisasterConsequence",
+        "MonitoringMethod",
+        "AssessmentIndicator",
+        "InvestigationMethod",
+        "MitigationMeasure"
+      ],
+      "target_labels": [
+        "Hazard",
+        "GeoEnvironment",
+        "Mechanism",
+        "EarthMaterial",
+        "HazardStructure",
+        "DeformationFeature",
+        "AssessmentIndicator",
+        "Assessment",
+        "InfluenceFactor",
+        "DisasterConsequence",
+        "MonitoringMethod",
+        "InvestigationMethod",
+        "MitigationMeasure"
+      ],
+      "aliases": [
+        "归类为",
+        "属于哪类",
+        "上级类别",
+        "下级类别",
+        "分类"
+      ],
+      "description": "子级业务概念属于上位业务概念，用于表达同一知识分类体系中的层级归属。"
+    },
+    {
+      "canonical_relation": "可采用……测试",
+      "source_labels": [
+        "EarthMaterial",
+        "GeoEnvironment"
+      ],
+      "target_labels": [
+        "SurveyTestMethod",
         "Assessment"
       ],
       "aliases": [
-        "包含",
-        "包括"
+        "测试",
+        "测试方法"
       ],
-      "description": "地质灾害评价包含相应的预警判据。"
+      "description": "岩土体或孕灾环境可以采用相应的测试方法进行测试。"
+    },
+    {
+      "canonical_relation": "测量",
+      "source_labels": [
+        "MonitoringMethod",
+        "SurveyTestMethod",
+        "InvestigationMethod"
+      ],
+      "target_labels": [
+        "GeoEnvironment",
+        "AssessmentIndicator",
+        "WarningCriterion",
+        "DeformationFeature"
+      ],
+      "aliases": [
+        "测量",
+        "测定"
+      ],
+      "description": "勘查测试方法或监测方法用于测量评价指标、变形特征、预警判据或地质环境。"
+    },
+    {
+      "canonical_relation": "具有形成机制",
+      "source_labels": [
+        "Hazard",
+        "EarthMaterial"
+      ],
+      "target_labels": [
+        "Mechanism"
+      ],
+      "aliases": [
+        "形成机制",
+        "形成机理",
+        "机理"
+      ],
+      "description": "地质灾害或岩土体具有相应的形成机制。"
+    },
+    {
+      "canonical_relation": "可进行……评价",
+      "source_labels": [
+        "Hazard",
+        "DisasterConsequence",
+        "Mechanism",
+        "GeoEnvironment",
+        "ExposedElement"
+      ],
+      "target_labels": [
+        "Assessment"
+      ],
+      "aliases": [
+        "评价",
+        "评估",
+        "进行评价"
+      ],
+      "description": "地质灾害、孕灾环境或承灾体可以作为评价对象开展相关评价。"
+    },
+    {
+      "canonical_relation": "可通过……识别",
+      "source_labels": [
+        "Hazard"
+      ],
+      "target_labels": [
+        "InvestigationMethod"
+      ],
+      "aliases": [
+        "识别",
+        "调查识别",
+        "识别方法"
+      ],
+      "description": "地质灾害可以通过调查识别方法进行识别。"
     },
     {
       "canonical_relation": "用于控制",
+      "source_labels": [
+        "MitigationMeasure"
+      ],
       "target_labels": [
         "GeoEnvironment",
         "AssessmentIndicator"
-      ],
-      "source_labels": [
-        "MitigationMeasure"
       ],
       "aliases": [
         "控制",
@@ -606,12 +382,59 @@
       "description": "防治措施用于控制孕灾环境或评价指标相关风险。"
     },
     {
-      "canonical_relation": "共同作用于",
-      "target_labels": [
-        "Hazard"
+      "canonical_relation": "可采用……勘查",
+      "source_labels": [
+        "Hazard",
+        "GeoEnvironment"
       ],
+      "target_labels": [
+        "SurveyTestMethod",
+        "InvestigationMethod"
+      ],
+      "aliases": [
+        "勘查",
+        "勘查方法"
+      ],
+      "description": "地质灾害或孕灾环境可以采用相应的勘查方法进行调查。"
+    },
+    {
+      "canonical_relation": "可采用……监测",
+      "source_labels": [
+        "DeformationFeature",
+        "AssessmentIndicator",
+        "Hazard",
+        "HazardStructure"
+      ],
+      "target_labels": [
+        "MonitoringMethod"
+      ],
+      "aliases": [
+        "监测",
+        "监测方法"
+      ],
+      "description": "地质灾害、结构部位、变形特征或评价指标可以采用相应的监测方法进行监测。"
+    },
+    {
+      "canonical_relation": "包含",
+      "source_labels": [
+        "Assessment"
+      ],
+      "target_labels": [
+        "WarningCriterion"
+      ],
+      "aliases": [
+        "包含",
+        "包括"
+      ],
+      "description": "地质灾害评价包含相应的预警判据。"
+    },
+    {
+      "canonical_relation": "共同作用于",
       "source_labels": [
         "InfluenceFactor"
+      ],
+      "target_labels": [
+        "Hazard"
       ],
       "aliases": [
         "共同作用",
@@ -620,14 +443,94 @@
       "description": "多个影响因素共同作用于相应的地质灾害对象。"
     },
     {
-      "canonical_relation": "影响",
-      "target_labels": [
-        "Mechanism",
-        "ExposedElement"
-      ],
+      "canonical_relation": "驱动",
       "source_labels": [
         "InfluenceFactor",
-        "DisasterConsequence"
+        "AssessmentIndicator",
+        "GeoEnvironment"
+      ],
+      "target_labels": [
+        "Mechanism"
+      ],
+      "aliases": [
+        "驱动",
+        "驱动因素"
+      ],
+      "description": "孕灾环境、影响因素或评价指标对形成机制具有驱动作用。"
+    },
+    {
+      "canonical_relation": "赋存于",
+      "source_labels": [
+        "GeoEnvironment"
+      ],
+      "target_labels": [
+        "EarthMaterial"
+      ],
+      "aliases": [
+        "赋存",
+        "存在于"
+      ],
+      "description": "孕灾地质环境中的物质或介质赋存于相应的岩土体类型中。"
+    },
+    {
+      "canonical_relation": "表征",
+      "source_labels": [
+        "Mechanism",
+        "SurveyTestMethod",
+        "DeformationFeature"
+      ],
+      "target_labels": [
+        "Mechanism",
+        "AssessmentIndicator"
+      ],
+      "aliases": [
+        "表征",
+        "反映"
+      ],
+      "description": "变形特征、形成机理或勘查测试方法表征形成机制或评价指标。"
+    },
+    {
+      "canonical_relation": "可采用……防治",
+      "source_labels": [
+        "Hazard",
+        "EarthMaterial"
+      ],
+      "target_labels": [
+        "MitigationMeasure"
+      ],
+      "aliases": [
+        "防治",
+        "治理措施",
+        "防治措施"
+      ],
+      "description": "地质灾害或岩土体可以采用相应的防治措施进行治理或防护。"
+    },
+    {
+      "canonical_relation": "受……控制",
+      "source_labels": [
+        "Hazard"
+      ],
+      "target_labels": [
+        "GeoEnvironment"
+      ],
+      "aliases": [
+        "受控制",
+        "控制因素",
+        "控制"
+      ],
+      "description": "地质灾害受到岩土体或地质环境条件控制。"
+    },
+    {
+      "canonical_relation": "影响",
+      "source_labels": [
+        "InfluenceFactor",
+        "DisasterConsequence",
+        "GeoEnvironment"
+      ],
+      "target_labels": [
+        "Mechanism",
+        "ExposedElement",
+        "DeformationFeature"
       ],
       "aliases": [
         "影响",
@@ -636,27 +539,29 @@
       "description": "影响因素或灾害后果对形成机制或承灾体产生影响。"
     },
     {
-      "canonical_relation": "可能表征",
-      "target_labels": [
-        "Hazard"
-      ],
+      "canonical_relation": "可能诱发",
       "source_labels": [
-        "DeformationFeature"
+        "GeoEnvironment"
+      ],
+      "target_labels": [
+        "Mechanism"
       ],
       "aliases": [
-        "可能表征",
-        "表征"
+        "诱发",
+        "引发",
+        "触发",
+        "可能引起"
       ],
-      "description": "变形破坏特征可能表征相应的地质灾害。"
+      "description": "影响因素或孕灾环境可能诱发地质灾害或相关形成机制。"
     },
     {
       "canonical_relation": "保护",
-      "target_labels": [
-        "ExposedElement"
-      ],
       "source_labels": [
         "MitigationMeasure",
         "DefenseResponse"
+      ],
+      "target_labels": [
+        "ExposedElement"
       ],
       "aliases": [
         "保护",
@@ -665,14 +570,46 @@
       "description": "防治措施或防御响应用于保护相应的承灾体。"
     },
     {
-      "canonical_relation": "控制",
-      "target_labels": [
-        "Mechanism"
+      "canonical_relation": "造成",
+      "source_labels": [
+        "Hazard"
       ],
+      "target_labels": [
+        "DisasterConsequence"
+      ],
+      "aliases": [
+        "造成",
+        "灾害后果",
+        "造成损失"
+      ],
+      "description": "地质灾害造成相应的灾害后果或损失。"
+    },
+    {
+      "canonical_relation": "可能表征",
+      "source_labels": [
+        "DeformationFeature"
+      ],
+      "target_labels": [
+        "Hazard"
+      ],
+      "aliases": [
+        "可能表征",
+        "表征"
+      ],
+      "description": "变形破坏特征可能表征相应的地质灾害。"
+    },
+    {
+      "canonical_relation": "控制",
       "source_labels": [
         "AssessmentIndicator"
       ],
-      "aliases": [],
+      "target_labels": [
+        "Mechanism"
+      ],
+      "aliases": [
+        "控制",
+        "控制因素"
+      ],
       "description": "评价指标对形成机制具有控制或约束作用。"
     }
   ]
