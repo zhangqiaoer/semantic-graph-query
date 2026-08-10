@@ -45,7 +45,7 @@ LLM 只提供 `mention`。
 引起 -> 可能导致（取决于关系定义匹配）
 ```
 
-能够映射的结果进入 `relation_hints`；不能映射的原词进入 `keywords`。关系提示只参与 Evidence 排序，不直接拼接 Cypher。
+能够映射的结果进入 `relation_hints`；不能映射的原词进入 `keywords`。关系提示只参与 Record 排序，不直接拼接 Cypher。
 
 ## 4. 查询范围
 

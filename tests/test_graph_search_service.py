@@ -167,17 +167,17 @@ def _service():
     )
 
 
-def test_what_is_landslide_returns_node_evidence():
+def test_what_is_landslide_returns_node_record():
     result = _service().search("什么是滑坡？", "request-1")
     assert result.supported is True
-    assert any(item.kind.value == "node" for item in result.evidence)
+    assert any(item.kind.value == "node" for item in result.records)
 
 
 def test_trigger_question_has_relation_hint_and_ranked_relation():
     result = _service().search("哪些因素可能诱发滑坡？", "request-2")
     assert result.retrieval_plan.relation_hints == ["可能诱发"]
     relations = [
-        item for item in result.evidence if item.kind.value == "explicit_relation"
+        item for item in result.records if item.kind.value == "explicit_relation"
     ]
     assert relations[0].relation_type == "可能诱发"
 
@@ -187,7 +187,7 @@ def test_mechanism_question_has_relation_hint():
     assert result.retrieval_plan.relation_hints == ["可能导致"]
 
 
-def test_multiple_entities_use_one_hop_evidence():
+def test_multiple_entities_use_one_hop_record():
     result = _service().search("地下水和滑坡有什么关系？", "request-4")
     assert result.retrieval_plan.query_scope.value == "multi_entity"
-    assert any(item.relation_type == "受……影响" for item in result.evidence)
+    assert any(item.relation_type == "受……影响" for item in result.records)

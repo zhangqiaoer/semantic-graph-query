@@ -29,7 +29,7 @@ RETURN labels(center) AS labels,
 LIMIT 1
 ```
 
-用途：生成必须保留的 `node` Evidence。
+用途：生成必须保留的 `node` Record。
 
 ## 3. 出向一跳邻域
 
@@ -138,5 +138,5 @@ LIMIT $limit
 parent_category 字符串形成的隐式父子层级
 ```
 
-`parent_category` 只可以作为节点属性进入节点 Evidence，不会被转换为关系，也不会触发图遍历。
+`parent_category` 只可以作为节点属性进入节点 Record，不会被转换为关系，也不会触发图遍历。
 

@@ -8,6 +8,7 @@ services:
     environment:
       CHROMADB_PATH: /app/chromadb_data
       ENTITY_DICT_PATH: data/input/entity_dict.jsonl
+      ENTITY_TYPE_DEFINITIONS_PATH: data/input/entity_type_definitions.json
       RELATION_DEFINITIONS_PATH: data/input/relation_definitions.json
       LOG_DIR: /app/log
       RERANK_ENABLED: "${RERANK_ENABLED:-true}"

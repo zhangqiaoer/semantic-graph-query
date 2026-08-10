@@ -2,7 +2,7 @@
 
 ## 1. 项目定位
 
-本服务以真实图实体为硬锚点，不让 LLM 生成 Cypher。LLM 先抽取问题中的实体提及和自然语言关系提及，Embedding 再把实体提及链接到真实节点。Neo4j 负责返回真实知识，Embedding 同时负责证据排序。
+本服务以真实图实体为硬锚点，不让 LLM 生成 Cypher。LLM 先抽取问题中的实体提及和自然语言关系提及，Embedding 再把实体提及链接到真实节点。Neo4j 负责返回真实知识，Embedding 同时负责记录排序。
 
 ## 2. 在线查询链路
 
@@ -15,13 +15,13 @@ POST /api/graph-search
   -> 每个实体提及链接到最高分真实节点
   -> 服务端标准化关系并生成 RetrievalPlan
   -> 按 entity_id 执行固定只读 Cypher
-  -> Neo4j records 转换为 Evidence
-  -> 使用同一问题向量对 Evidence 语义重排
-  -> 返回结构化 Evidence
+  -> Neo4j records 转换为 Record
+  -> 使用同一问题向量对 Record 语义重排
+  -> 返回结构化 Record
   -> 写入完整请求日志
 ```
 
-后端不生成最终自然语言答案。Dify 的回答模型负责依据 `evidence` 组织答案。
+后端不生成最终自然语言答案。Dify 的回答模型负责依据 `record` 组织答案。
 
 ## 3. 离线实体入库链路
 
@@ -53,13 +53,13 @@ uv run python scripts/seed_chromadb.py --sync
 | `retrieval_plan_parser.py` | 从模型输出提取 JSON |
 | `retrieval_plan_validator.py` | 候选绑定、实体和查询范围校验 |
 | `graph_repository.py` | 参数化固定 Cypher 和 Neo4j 只读执行 |
-| `graph_evidence_builder.py` | records 转换为 node/relation/path Evidence |
-| `evidence_reranker.py` | Evidence 向量化、综合评分和截断 |
+| `graph_record_builder.py` | records 转换为 node/relation/path Record |
+| `record_reranker.py` | Record 向量化、综合评分和截断 |
 | `graph_search_service.py` | 编排完整链路和各级兜底 |
 | `logger.py` | 应用滚动日志与每请求 JSON 审计日志 |
 
 ## 5. 数据边界
 
-第一版仅查询现有实体、属性和显式关系。`parent_category` 可以出现在节点 Evidence 文本中，但不据此推导边、补边或执行分类层级遍历。
+第一版仅查询现有实体、属性和显式关系。`parent_category` 可以出现在节点 Record 文本中，但不据此推导边、补边或执行分类层级遍历。
 
 无可靠实体时返回 `supported=false`，不会退回自由 Text-to-Cypher，也不会执行无锚点全图搜索。

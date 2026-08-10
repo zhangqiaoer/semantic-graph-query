@@ -8,12 +8,15 @@ from typing import Protocol
 from langchain_openai import ChatOpenAI
 
 from src.config import Config
+
+
 class PlannerLLM(Protocol):
     model_name: str
 
     def extract_semantics(
         self,
         question: str,
+        entity_type_definitions: str,
         relation_definitions: str,
     ) -> str: ...
 
@@ -38,6 +41,7 @@ class OpenAIPlannerLLM:
     def extract_semantics(
         self,
         question: str,
+        entity_type_definitions: str,
         relation_definitions: str,
     ) -> str:
         prompt = f"""你是一个专业的实体关系抽取工具，现用来抽取地质灾害知识图谱
@@ -60,6 +64,19 @@ class OpenAIPlannerLLM:
 - 河流冲刷
 - 后缘拉张裂缝
 - 地质灾害气象风险预警
+
+### 实体类型参考
+
+以下是当前知识图谱中真实存在的实体类型。它们只用于帮助区分实体、关系和查询目标：
+{entity_type_definitions}
+
+使用规则：
+1. 实体类型是抽取提示，不要求用户必须说出类型名称；
+2. 用户明确提到属于这些类型的具体概念时，应抽取该概念原文；
+3. “因素、机理、措施、指标、方法、后果”等泛化类型词通常表示待查询对象，只作为关键词，不凭空补成具体实体；
+4. 不把类型说明、别名或示例复制到 entities；
+5. 不输出实体类型字段，后续通过向量检索绑定真实节点及 Label。
+
 实体抽取规则：
 1. 严格保留用户问题中的原始表达；
 2. 不进行标准化；

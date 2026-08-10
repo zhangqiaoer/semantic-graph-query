@@ -1,4 +1,4 @@
-"""Entity-anchored graph retrieval, Evidence construction and reranking."""
+"""Entity-anchored graph retrieval, Record construction and reranking."""
 
 from __future__ import annotations
 
@@ -8,13 +8,14 @@ from threading import RLock
 from typing import Any
 
 from src.config import Config
+from src.entity_type_resolver import EntityTypeResolver
 from src.entity_retriever import (
     EmbeddingClient,
     EntityRetriever,
     create_entity_retriever,
 )
-from src.evidence_reranker import EvidenceReranker
-from src.graph_evidence_builder import GraphEvidenceBuilder
+from src.record_reranker import RecordReranker
+from src.graph_record_builder import GraphRecordBuilder
 from src.graph_repository import GraphRepository, QueryExecution, fixed_query_summary
 from src.llm_client import (
     PlannerLLM,
@@ -29,8 +30,8 @@ from src.retrieval_plan_validator import (
     validate_retrieval_plan,
 )
 from src.schemas import (
-    Evidence,
-    EvidenceKind,
+    Record,
+    RecordKind,
     EntityCandidate,
     GraphSearchResult,
     RetrievalPlan,
@@ -48,6 +49,7 @@ class GraphSearchService:
         *,
         embedding: EmbeddingClient | None = None,
         entity_retriever: EntityRetriever | None = None,
+        entity_type_resolver: EntityTypeResolver | None = None,
         relation_resolver: RelationResolver | None = None,
         planner: PlannerLLM | None = None,
         backup_planner: PlannerLLM | None = None,
@@ -61,6 +63,9 @@ class GraphSearchService:
         self.entity_retriever = entity_retriever or create_entity_retriever(
             self.embedding
         )#实例化加载实体向量库
+        self.entity_type_resolver = entity_type_resolver or EntityTypeResolver(
+            Config.ENTITY_TYPE_DEFINITIONS_PATH
+        )
         self.relation_resolver = relation_resolver or RelationResolver(
             Config.RELATION_DEFINITIONS_PATH
         )#实例化加载文件中的关系记录，映射到规定的关系shcema
@@ -71,8 +76,8 @@ class GraphSearchService:
             else create_backup_planner()
         )
         self.repository = repository or GraphRepository()#实例化加载图数据库
-        self.evidence_builder = GraphEvidenceBuilder()#创建evidence对象
-        self.reranker = EvidenceReranker(self.embedding)#实例化证据重排序，用的跟前面一样的embedding模型
+        self.record_builder = GraphRecordBuilder()#创建record对象
+        self.reranker = RecordReranker(self.embedding)#实例化记录重排序，用的跟前面一样的embedding模型
         self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
 
     @staticmethod
@@ -90,12 +95,17 @@ class GraphSearchService:
         question: str,
     ) -> tuple[RetrievalPlan, list, list[float], dict[str, Any]]:
         timings: dict[str, Any] = {}
+        entity_type_text = self.entity_type_resolver.prompt_text()
         relation_text = self.relation_resolver.prompt_text()#抽出关系，及其常见表达
         planner_started = time.perf_counter()
         fallback_used = False
         model_name = self.planner.model_name
         try:
-            raw = self.planner.extract_semantics(question, relation_text)#调用llm 进行用户问题的实体 关系 抽取
+            raw = self.planner.extract_semantics(
+                question,
+                entity_type_text,
+                relation_text,
+            )#调用llm 进行用户问题的实体 关系 抽取
             extraction = parse_semantic_extraction(raw)#将原始回答转为SemanticExtraction格式
         except Exception as primary_error:#备用模型兜底
             if self.backup_planner is None:
@@ -107,7 +117,11 @@ class GraphSearchService:
             )
             fallback_used = True
             model_name = self.backup_planner.model_name
-            raw = self.backup_planner.extract_semantics(question, relation_text)
+            raw = self.backup_planner.extract_semantics(
+                question,
+                entity_type_text,
+                relation_text,
+            )
             extraction = parse_semantic_extraction(raw)
         timings["planner_ms"] = round(
             (time.perf_counter() - planner_started) * 1000, 2
@@ -257,29 +271,29 @@ class GraphSearchService:
 
     def _fallback_rerank(
         self,
-        evidence: list[Evidence],
+        records: list[Record],
     ) -> RerankResult:
         ranked = sorted(
-            evidence,
-            key=lambda item: item.kind == EvidenceKind.NODE,
+            records,
+            key=lambda item: item.kind == RecordKind.NODE,
             reverse=True,
         )
         original_count = len(ranked)
-        truncated = original_count > Config.EVIDENCE_RERANK_THRESHOLD
+        truncated = original_count > Config.RECORD_RERANK_THRESHOLD
         if truncated:
-            selected = ranked[: Config.EVIDENCE_RETURN_TOP_K]
-            selected_ids = {item.evidence_id for item in selected}
+            selected = ranked[: Config.RECORD_RETURN_TOP_K]
+            selected_ids = {item.record_id for item in selected}
             selected.extend(
                 item
                 for item in ranked
-                if item.kind == EvidenceKind.NODE
-                and item.evidence_id not in selected_ids
+                if item.kind == RecordKind.NODE
+                and item.record_id not in selected_ids
             )
             ranked = selected
         return RerankResult(
-            evidence=ranked,
-            original_evidence_count=original_count,
-            returned_evidence_count=len(ranked),
+            records=ranked,
+            original_record_count=original_count,
+            returned_record_count=len(ranked),
             rerank_used=False,
             truncated=truncated,
         )
@@ -304,14 +318,14 @@ class GraphSearchService:
 
     @staticmethod
     def _reranking_log(
-        raw_evidence: list[Evidence],
+        raw_records: list[Record],
         reranked: RerankResult,
         details: dict[str, Any],
         plan: RetrievalPlan,
     ) -> dict[str, Any]:
         returned_ids = {
-            item.evidence_id: rank
-            for rank, item in enumerate(reranked.evidence, start=1)
+            item.record_id: rank
+            for rank, item in enumerate(reranked.records, start=1)
         }
         entity_scores = {
             entity.entity_id: entity.score for entity in plan.entities
@@ -320,12 +334,12 @@ class GraphSearchService:
             "used": reranked.rerank_used,
             "error": details.get("rerank_error"),
             "reranker": details.get("reranker", {}),
-            "original_evidence_count": reranked.original_evidence_count,
-            "returned_evidence_count": reranked.returned_evidence_count,
+            "original_record_count": reranked.original_record_count,
+            "returned_record_count": reranked.returned_record_count,
             "truncated": reranked.truncated,
-            "all_scored_evidence": [
+            "all_scored_records": [
                 {
-                    "evidence_id": item.evidence_id,
+                    "record_id": item.record_id,
                     "kind": item.kind,
                     "text": item.text,
                     "semantic_score": item.semantic_score,
@@ -338,55 +352,55 @@ class GraphSearchService:
                     ),
                     "final_score": item.final_score,
                     "rerank_reasons": item.rerank_reasons,
-                    "returned": item.evidence_id in returned_ids,
-                    "returned_rank": returned_ids.get(item.evidence_id),
+                    "returned": item.record_id in returned_ids,
+                    "returned_rank": returned_ids.get(item.record_id),
                 }
-                for item in raw_evidence
+                for item in raw_records
             ],
             "returned_order": [
                 {
                     "rank": rank,
-                    "evidence_id": item.evidence_id,
+                    "record_id": item.record_id,
                     "kind": item.kind,
                     "final_score": item.final_score,
                 }
-                for rank, item in enumerate(reranked.evidence, start=1)
+                for rank, item in enumerate(reranked.records, start=1)
             ],
         }
 
     def _execute_plan(
         self,
         plan: RetrievalPlan,
-    ) -> tuple[list[Evidence], list[QueryExecution]]:
+    ) -> tuple[list[Record], list[QueryExecution]]:
         executions: list[QueryExecution] = []
-        evidence: list[Evidence] = []
+        records: list[Record] = []
         for entity in plan.entities:#1 个图锚点
             node_execution = self.repository.get_entity(entity.entity_id)
             executions.append(node_execution)
-            evidence.extend(
-                self.evidence_builder.build_node_evidence(
+            records.extend(
+                self.record_builder.build_node_record(
                     node_execution.records,
                     plan,
                 )
             )
             for neighborhood in self.repository.get_neighborhood(entity.entity_id):
                 executions.append(neighborhood)
-                evidence.extend(
-                    self.evidence_builder.build_relation_evidence(
+                records.extend(
+                    self.record_builder.build_relation_record(
                         neighborhood.records,
                         plan,
                     )
                 )
 
-        evidence = self.evidence_builder.deduplicate(evidence)
-        if len(evidence) > Config.GRAPH_MAX_EVIDENCE:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
-            nodes = [item for item in evidence if item.kind == EvidenceKind.NODE]
-            node_ids = {item.evidence_id for item in nodes}
+        records = self.record_builder.deduplicate(records)
+        if len(records) > Config.GRAPH_MAX_RECORDS:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
+            nodes = [item for item in records if item.kind == RecordKind.NODE]
+            node_ids = {item.record_id for item in nodes}
             remaining = [
-                item for item in evidence if item.evidence_id not in node_ids
+                item for item in records if item.record_id not in node_ids
             ]
-            evidence = (nodes + remaining)[: Config.GRAPH_MAX_EVIDENCE]
-        return evidence, executions
+            records = (nodes + remaining)[: Config.GRAPH_MAX_RECORDS]
+        return records, executions
 
     def search(self, question: str, request_id: str) -> GraphSearchResult:
         started = time.perf_counter()
@@ -394,7 +408,7 @@ class GraphSearchService:
         candidates = []
         details: dict[str, Any] = {}
         executions: list[QueryExecution] = []
-        raw_evidence: list[Evidence] = []
+        raw_records: list[Record] = []
         try:
             plan, candidates, query_embedding, details = self._plan(question)
             if not plan.supported:
@@ -405,9 +419,9 @@ class GraphSearchService:
                     supported=False,
                     reason=plan.reason,
                     retrieval_plan=plan,
-                    evidence=[],
-                    original_evidence_count=0,
-                    returned_evidence_count=0,
+                    records=[],
+                    original_record_count=0,
+                    returned_record_count=0,
                     rerank_used=False,
                     truncated=False,
                     duration_ms=duration_ms,
@@ -433,7 +447,7 @@ class GraphSearchService:
                 return result
 
             graph_started = time.perf_counter()
-            raw_evidence, executions = self._execute_plan(plan)
+            raw_records, executions = self._execute_plan(plan)
             details["graph_query_ms"] = round(
                 (time.perf_counter() - graph_started) * 1000, 2
             )
@@ -441,13 +455,13 @@ class GraphSearchService:
             try:
                 reranked = self.reranker.rerank(
                     question,
-                    raw_evidence,
+                    raw_records,
                     plan,
                     query_embedding,
                 )
             except Exception as rerank_error:
                 logger.warning(
-                    "Evidence 语义重排失败，保留图查询结果: %s",
+                    "Record 语义重排失败，保留图查询结果: %s",
                     rerank_error,
                     exc_info=True,
                 )
@@ -455,7 +469,7 @@ class GraphSearchService:
                     "type": type(rerank_error).__name__,
                     "message": str(rerank_error),
                 }
-                reranked = self._fallback_rerank(raw_evidence)
+                reranked = self._fallback_rerank(raw_records)
             details["reranker"] = reranked.details
             details["rerank_ms"] = round(
                 (time.perf_counter() - rerank_started) * 1000, 2
@@ -477,9 +491,9 @@ class GraphSearchService:
                 question=question,
                 supported=True,
                 retrieval_plan=plan,
-                evidence=reranked.evidence,
-                original_evidence_count=reranked.original_evidence_count,
-                returned_evidence_count=reranked.returned_evidence_count,
+                records=reranked.records,
+                original_record_count=reranked.original_record_count,
+                returned_record_count=reranked.returned_record_count,
                 rerank_used=reranked.rerank_used,
                 truncated=reranked.truncated,
                 duration_ms=duration_ms,
@@ -503,9 +517,9 @@ class GraphSearchService:
                     "raw_record_count": sum(
                         len(item.records) for item in executions
                     ),
-                    "raw_evidence": [item.model_dump() for item in raw_evidence],
+                    "raw_records": [item.model_dump() for item in raw_records],
                     "reranking": self._reranking_log(
-                        raw_evidence,
+                        raw_records,
                         reranked,
                         details,
                         plan,
@@ -544,7 +558,7 @@ class GraphSearchService:
                     "executed_queries": [
                         item.log_dict(include_records=True) for item in executions
                     ],
-                    "raw_evidence": [item.model_dump() for item in raw_evidence],
+                    "raw_records": [item.model_dump() for item in raw_records],
                     "details": details,
                     "duration_ms": duration_ms,
                     "error": {"type": type(exc).__name__, "message": str(exc)},
@@ -567,6 +581,9 @@ class GraphSearchService:
             "embedding_model": Config.EMBEDDING_MODEL,
             "retriever_backend": self.entity_retriever.backend,
             "entity_count": entity_count,
+            "entity_type_definition_count": len(
+                self.entity_type_resolver.definitions
+            ),
             "relation_definition_count": len(self.relation_resolver.definitions),
         }
 
@@ -574,12 +591,13 @@ class GraphSearchService:
         return {
             "project_key": Config.GRAPH_PROJECT_KEY,
             "entity_labels": self.entity_retriever.labels(),
+            "entity_types": self.entity_type_resolver.public_schema(),
             "relations": self.relation_resolver.public_schema(),
-            "evidence_kinds": ["node", "explicit_relation"],
+            "record_kinds": ["node", "explicit_relation"],
             "fixed_queries": fixed_query_summary(),
             "limits": {
                 "neighbor_limit": Config.GRAPH_NEIGHBOR_LIMIT,
-                "max_evidence": Config.GRAPH_MAX_EVIDENCE,
+                "max_records": Config.GRAPH_MAX_RECORDS,
             },
         }
 

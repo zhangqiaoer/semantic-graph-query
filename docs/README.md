@@ -10,7 +10,7 @@
 | [prompt-versions.md](prompt-versions.md) | RetrievalPlan 提示词职责、输入输出约束和版本记录 |
 | [retrieval-plan.md](retrieval-plan.md) | RetrievalPlan 数据结构、校验和安全边界 |
 | [general-cypher-queries.md](general-cypher-queries.md) | 固定只读 Cypher、执行条件和图查询限制 |
-| [evidence-and-reranking.md](evidence-and-reranking.md) | Evidence 构造、评分、排序、截断和保留规则 |
+| [record-and-reranking.md](record-and-reranking.md) | Record 构造、评分、排序、截断和保留规则 |
 | [error-fallback-mechanism.md](error-fallback-mechanism.md) | 各阶段异常、主备模型、降级策略和 HTTP 行为 |
 | [logging-and-audit.md](logging-and-audit.md) | 应用日志、每请求完整日志、字段和排查流程 |
 | [api-and-dify-contract.md](api-and-dify-contract.md) | API 契约、Dify 接入和最终回答职责 |
@@ -25,7 +25,7 @@ architecture-and-data-flow
   -> entity-retrieval
   -> prompt-versions + retrieval-plan
   -> general-cypher-queries
-  -> evidence-and-reranking
+  -> record-and-reranking
   -> error-fallback-mechanism
   -> logging-and-audit
   -> api-and-dify-contract

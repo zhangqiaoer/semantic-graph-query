@@ -13,9 +13,9 @@
   -> 服务端生成受约束的 RetrievalPlan
   -> 固定 Cypher 查询节点与一跳显式关系
   -> 双实体时查询直接关系，必要时查询最多 3 跳路径
-  -> Neo4j records 转换为 Evidence
-  -> bge-m3 对 Evidence 语义排序
-  -> 返回结构化 Evidence 给 Dify
+  -> Neo4j records 转换为 Record
+  -> bge-m3 对 Record 语义排序
+  -> 返回结构化 Record 给 Dify
 ```
 
 ## 能力边界
@@ -26,7 +26,7 @@
 - 查询实体的入向和出向一跳显式关系；
 - 查询两个实体之间的双向直接关系；
 - 直接关系不存在时，可查询最多 3 跳的有限最短路径；
-- 节点、显式关系和路径 Evidence；
+- 节点、显式关系和路径 Record；
 - 实体分数、语义分数、关系提示和标签关键词综合排序；
 - 每请求完整 JSON 日志。
 
@@ -54,7 +54,7 @@ semantic-graph-query/
 │   ├── configuration.md
 │   ├── development-workflow.md
 │   ├── entity-retrieval.md
-│   ├── evidence-and-reranking.md
+│   ├── record-and-reranking.md
 │   ├── error-fallback-mechanism.md
 │   ├── general-cypher-queries.md
 │   ├── logging-and-audit.md
@@ -69,8 +69,8 @@ semantic-graph-query/
 │   ├── api_server.py
 │   ├── config.py
 │   ├── entity_retriever.py
-│   ├── evidence_reranker.py
-│   ├── graph_evidence_builder.py
+│   ├── record_reranker.py
+│   ├── graph_record_builder.py
 │   ├── graph_repository.py
 │   ├── graph_search_service.py
 │   ├── llm_client.py
@@ -199,16 +199,16 @@ curl -sS -X POST http://127.0.0.1:8001/api/graph-search \
 {
   "supported": true,
   "retrieval_plan": {},
-  "evidence": [],
-  "original_evidence_count": 0,
-  "returned_evidence_count": 0,
+  "record": [],
+  "original_record_count": 0,
+  "returned_record_count": 0,
   "rerank_used": true,
   "truncated": false,
   "error": null
 }
 ```
 
-后端不生成最终答案。Dify 应把 `evidence` 交给回答模型，并要求模型只能依据 Evidence 回答。
+后端不生成最终答案。Dify 应把 `record` 交给回答模型，并要求模型只能依据 Record 回答。
 
 ## 日志
 
@@ -231,7 +231,7 @@ log/graph_search/YYYY-MM-DD/<timestamp>_<request_id>.json
 - 校验后的 RetrievalPlan；
 - 固定查询名称和参数；
 - Neo4j 原始 records；
-- 重排前、重排后 Evidence；
+- 重排前、重排后 Record；
 - 各阶段耗时；
 - 异常。
 
@@ -249,7 +249,7 @@ API_INCLUDE_DEBUG=true
 - 实体向量检索；
 - RetrievalPlan 提示词和版本；
 - 固定 Cypher；
-- Evidence 与重排；
+- Record 与重排；
 - 错误兜底；
 - 日志审计；
 - 配置；

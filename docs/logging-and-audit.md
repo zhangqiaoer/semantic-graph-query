@@ -28,8 +28,8 @@ log/graph_search/YYYY-MM-DD/HHMMSS_microseconds_<request_id>.json
 - LLM 模型、原始输出和是否使用备用模型；
 - 每条固定查询的名称、参数和原始 records；
 - 原始记录数量；
-- 重排前 Evidence；
-- 重排后 Evidence；
+- 重排前 Record；
+- 重排后 Record；
 - Embedding、召回、规划、图查询、重排耗时；
 - 最终 API 响应。
 
@@ -54,7 +54,7 @@ log/graph_search/YYYY-MM-DD/HHMMSS_microseconds_<request_id>.json
 - 候选实体；
 - RetrievalPlan；
 - 已执行查询和 records；
-- 已构造 Evidence；
+- 已构造 Record；
 - 各阶段详情；
 - 异常类型和信息；
 - 总耗时。
@@ -68,7 +68,7 @@ request_id
 question
 supported/reason
 retrieval_plan
-evidence
+record
 数量、重排和截断状态
 duration_ms
 ```

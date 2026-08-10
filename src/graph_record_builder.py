@@ -1,10 +1,10 @@
-"""Convert graph records into stable, human-readable Evidence objects."""
+"""Convert graph records into stable, human-readable Record objects."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from src.schemas import Evidence, EvidenceKind, GraphEntity, RetrievalPlan
+from src.schemas import Record, RecordKind, GraphEntity, RetrievalPlan
 from src.utils import stable_id
 
 
@@ -85,63 +85,65 @@ def _matched_ids(plan: RetrievalPlan, *entities: GraphEntity) -> list[str]:
     ]
 
 
-class GraphEvidenceBuilder:
-    def build_node_evidence(
+class GraphRecordBuilder:
+    def build_node_record(
         self,
         records: list[dict[str, Any]],
         plan: RetrievalPlan,
-    ) -> list[Evidence]:
-        evidence = []
-        for record in records:
+    ) -> list[Record]:
+        built_records: list[Record] = []
+        for graph_record in records:
             entity = _entity(
-                list(record.get("labels", [])),
-                dict(record.get("properties", {})),
+                list(graph_record.get("labels", [])),
+                dict(graph_record.get("properties", {})),
             )
             if not entity.entity_id:
                 continue
-            evidence.append(
-                Evidence(
-                    evidence_id=stable_id("node", entity.entity_id),
-                    kind=EvidenceKind.NODE,
+            built_records.append(
+                Record(
+                    record_id=stable_id("node", entity.entity_id),
+                    kind=RecordKind.NODE,
                     text=_node_text(entity),
                     matched_entity_ids=_matched_ids(plan, entity),
                     source=entity,
                     metadata={
-                        "labels": record.get("labels", []),
+                        "labels": graph_record.get("labels", []),
                         "project_key": entity.properties.get("project_key"),
                     },
                 )
             )
-        return evidence
+        return built_records
 
-    def build_relation_evidence(
+    def build_relation_record(
         self,
         records: list[dict[str, Any]],
         plan: RetrievalPlan,
-    ) -> list[Evidence]:
-        evidence = []
-        for record in records:
+    ) -> list[Record]:
+        built_records: list[Record] = []
+        for graph_record in records:
             source = _entity(
-                list(record.get("source_labels", [])),
-                dict(record.get("source_properties", {})),
+                list(graph_record.get("source_labels", [])),
+                dict(graph_record.get("source_properties", {})),
             )
             target = _entity(
-                list(record.get("target_labels", [])),
-                dict(record.get("target_properties", {})),
+                list(graph_record.get("target_labels", [])),
+                dict(graph_record.get("target_properties", {})),
             )
-            relation_type = str(record.get("relation_type", ""))
-            relation_properties = dict(record.get("relation_properties", {}))
+            relation_type = str(graph_record.get("relation_type", ""))
+            relation_properties = dict(
+                graph_record.get("relation_properties", {})
+            )
             if not source.name or not target.name or not relation_type:
                 continue
-            evidence.append(
-                Evidence(
-                    evidence_id=stable_id(
+            built_records.append(
+                Record(
+                    record_id=stable_id(
                         "relation",
                         source.entity_id or source.name,
                         relation_type,
                         target.entity_id or target.name,
                     ),
-                    kind=EvidenceKind.EXPLICIT_RELATION,
+                    kind=RecordKind.EXPLICIT_RELATION,
                     text=_relation_text(
                         source, relation_type, target
                     ),
@@ -156,15 +158,15 @@ class GraphEvidenceBuilder:
                     },
                     target=target,
                     metadata={
-                        "source_labels": record.get("source_labels", []),
-                        "target_labels": record.get("target_labels", []),
+                        "source_labels": graph_record.get("source_labels", []),
+                        "target_labels": graph_record.get("target_labels", []),
                     },
                 )
             )
-        return evidence
+        return built_records
 
-    def deduplicate(self, evidence: list[Evidence]) -> list[Evidence]:
-        unique: dict[str, Evidence] = {}
-        for item in evidence:
-            unique.setdefault(item.evidence_id, item)
+    def deduplicate(self, records: list[Record]) -> list[Record]:
+        unique: dict[str, Record] = {}
+        for item in records:
+            unique.setdefault(item.record_id, item)
         return list(unique.values())

@@ -16,8 +16,8 @@ class QueryScope(str, Enum):
     UNSUPPORTED = "unsupported"
 
 
-class EvidenceKind(str, Enum):
-    """统一证据类型：节点或一跳显式关系。"""
+class RecordKind(str, Enum):
+    """统一记录类型：节点或一跳显式关系。"""
 
     NODE = "node"
     EXPLICIT_RELATION = "explicit_relation"
@@ -87,6 +87,15 @@ class RetrievalPlan(BaseModel):
         return self
 
 
+class EntityTypeDefinition(BaseModel):
+    """真实 Neo4j 实体类型及其中文名称、别名和业务解释。"""
+
+    label: str
+    name_zh: str
+    aliases: list[str] = Field(default_factory=list)
+    description: str
+
+
 class RelationDefinition(BaseModel):
     """一种真实 Neo4j 关系及其方向、别名和业务解释。"""
 
@@ -98,7 +107,7 @@ class RelationDefinition(BaseModel):
 
 
 class GraphEntity(BaseModel):
-    """Evidence 中 JSON 安全的节点摘要和完整业务属性。"""
+    """Record 中 JSON 安全的节点摘要和完整业务属性。"""
 
     entity_id: str = ""
     name: str = ""
@@ -108,11 +117,11 @@ class GraphEntity(BaseModel):
     properties: dict[str, Any] = Field(default_factory=dict)
 
 
-class Evidence(BaseModel):
-    """由 Neo4j 原始记录转换得到、可排序和交付 Dify 的证据。"""
+class Record(BaseModel):
+    """由 Neo4j 原始记录转换得到、可排序和交付 Dify 的记录。"""
 
-    evidence_id: str
-    kind: EvidenceKind
+    record_id: str
+    kind: RecordKind
     text: str
     score: float = 0.0
     semantic_score: float = 0.0
@@ -129,11 +138,11 @@ class Evidence(BaseModel):
 
 
 class RerankResult(BaseModel):
-    """Evidence 重排后的列表、数量及截断状态。"""
+    """Record 重排后的列表、数量及截断状态。"""
 
-    evidence: list[Evidence]
-    original_evidence_count: int
-    returned_evidence_count: int
+    records: list[Record]
+    original_record_count: int
+    returned_record_count: int
     rerank_used: bool
     truncated: bool
     details: dict[str, Any] = Field(default_factory=dict)
@@ -173,16 +182,16 @@ class RetrievalPlanResult(BaseModel):
 
 
 class GraphSearchResult(BaseModel):
-    """完整图检索接口返回，包含计划、Evidence 和执行状态。"""
+    """完整图检索接口返回，包含计划、Record 和执行状态。"""
 
     request_id: str
     question: str
     supported: bool
     reason: str | None = None
     retrieval_plan: RetrievalPlan
-    evidence: list[Evidence]
-    original_evidence_count: int
-    returned_evidence_count: int
+    records: list[Record]
+    original_record_count: int
+    returned_record_count: int
     rerank_used: bool
     truncated: bool
     error: str | None = None

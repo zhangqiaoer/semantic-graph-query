@@ -62,16 +62,20 @@ class Config:
     ENTITY_LINK_MAX_CANDIDATES = _int("ENTITY_LINK_MAX_CANDIDATES", 4, 1)
     GRAPH_MAX_ANCHORS = _int("GRAPH_MAX_ANCHORS", 20, 1)
 
+    ENTITY_TYPE_DEFINITIONS_PATH = os.getenv(
+        "ENTITY_TYPE_DEFINITIONS_PATH",
+        "data/input/entity_type_definitions.json",
+    )
     # Relation definitions and graph limits
     RELATION_DEFINITIONS_PATH = os.getenv(
         "RELATION_DEFINITIONS_PATH", "data/input/relation_definitions.json"
     )
     GRAPH_NEIGHBOR_LIMIT = _int("GRAPH_NEIGHBOR_LIMIT", 100, 1)
-    GRAPH_MAX_EVIDENCE = _int("GRAPH_MAX_EVIDENCE", 200, 1)
+    GRAPH_MAX_RECORDS = _int("GRAPH_MAX_RECORDS", 200, 1)
 
-    # Evidence reranking
-    EVIDENCE_RERANK_THRESHOLD = _int("EVIDENCE_RERANK_THRESHOLD", 30, 1)
-    EVIDENCE_RETURN_TOP_K = _int("EVIDENCE_RETURN_TOP_K", 30, 1)
+    # Record reranking
+    RECORD_RERANK_THRESHOLD = _int("RECORD_RERANK_THRESHOLD", 30, 1)
+    RECORD_RETURN_TOP_K = _int("RECORD_RETURN_TOP_K", 30, 1)
     SEMANTIC_SCORE_WEIGHT = _float("SEMANTIC_SCORE_WEIGHT", 0.70)
     ENTITY_SCORE_WEIGHT = _float("ENTITY_SCORE_WEIGHT", 0.20)
     RELATION_BONUS_WEIGHT = _float("RELATION_BONUS_WEIGHT", 0.08)
@@ -128,4 +132,4 @@ class Config:
             cls.LABEL_BONUS_WEIGHT,
         ]
         if sum(weights) <= 0:
-            raise ValueError("At least one evidence score weight must be positive")
+            raise ValueError("At least one record score weight must be positive")

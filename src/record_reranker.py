@@ -7,7 +7,7 @@ import math
 from src.config import Config
 from src.entity_retriever import EmbeddingClient
 from src.reranker_client import RerankerClient
-from src.schemas import Evidence, EvidenceKind, RerankResult, RetrievalPlan
+from src.schemas import Record, RecordKind, RerankResult, RetrievalPlan
 
 
 def cosine_similarity(left: list[float], right: list[float]) -> float:
@@ -24,7 +24,7 @@ def finite_score(value: float, default: float = 0.0) -> float:
     return value if math.isfinite(value) else default
 
 
-class EvidenceReranker:
+class RecordReranker:
     def __init__(
         self,
         embedding: EmbeddingClient,
@@ -34,11 +34,11 @@ class EvidenceReranker:
         self.reranker = reranker or RerankerClient()
 
     @staticmethod
-    def _sort_key(item: Evidence) -> tuple[bool, float]:
-        return item.kind == EvidenceKind.NODE, item.final_score
+    def _sort_key(item: Record) -> tuple[bool, float]:
+        return item.kind == RecordKind.NODE, item.final_score
 
     @staticmethod
-    def _searchable_attributes(item: Evidence) -> str:
+    def _searchable_attributes(item: Record) -> str:
         values: list[str] = []
         for entity in (item.source, item.target):
             if entity is None:
@@ -60,26 +60,26 @@ class EvidenceReranker:
     def rerank(
         self,
         question: str,
-        evidence: list[Evidence],
+        records: list[Record],
         plan: RetrievalPlan,
         question_embedding: list[float] | None = None,
     ) -> RerankResult:
-        original_count = len(evidence)
-        if not evidence:
+        original_count = len(records)
+        if not records:
             return RerankResult(
-                evidence=[],
-                original_evidence_count=0,
-                returned_evidence_count=0,
+                records=[],
+                original_record_count=0,
+                returned_record_count=0,
                 rerank_used=False,
                 truncated=False,
                 details={"reranker_used": False},
             )
 
         query_vector = question_embedding or self.embedding.embed([question])[0]
-        evidence_vectors = self.embedding.embed([item.text for item in evidence])
+        record_vectors = self.embedding.embed([item.text for item in records])
         entity_scores = {item.entity_id: item.score for item in plan.entities}
 
-        for item, vector in zip(evidence, evidence_vectors):
+        for item, vector in zip(records, record_vectors):
             semantic_score = max(0.0, finite_score(cosine_similarity(query_vector, vector)))
             entity_score = max(
                 (
@@ -112,27 +112,27 @@ class EvidenceReranker:
                 reasons.append("relation_hint_exact")
             if attribute_bonus:
                 reasons.append("attribute_keyword_match")
-            if item.kind == EvidenceKind.NODE:
+            if item.kind == RecordKind.NODE:
                 reasons.append("selected_entity_node_preserved")
             item.semantic_score = round(semantic_score, 6)
             item.final_score = round(coarse_score, 6)
             item.score = item.final_score
             item.rerank_reasons = reasons
 
-        coarse_ranked = sorted(evidence, key=self._sort_key, reverse=True)
-        truncated = original_count > Config.EVIDENCE_RERANK_THRESHOLD
+        coarse_ranked = sorted(records, key=self._sort_key, reverse=True)
+        truncated = original_count > Config.RECORD_RERANK_THRESHOLD
         if truncated:
             preselect_count = max(
-                Config.EVIDENCE_RETURN_TOP_K,
+                Config.RECORD_RETURN_TOP_K,
                 Config.RERANK_PRESELECT_TOP_K,
             )
             selected = coarse_ranked[:preselect_count]
-            selected_ids = {item.evidence_id for item in selected}
+            selected_ids = {item.record_id for item in selected}
             selected.extend(
                 item
                 for item in coarse_ranked
-                if item.kind == EvidenceKind.NODE
-                and item.evidence_id not in selected_ids
+                if item.kind == RecordKind.NODE
+                and item.record_id not in selected_ids
             )
         else:
             selected = coarse_ranked
@@ -172,20 +172,20 @@ class EvidenceReranker:
 
         ranked = sorted(selected, key=self._sort_key, reverse=True)
         if truncated:
-            returned = ranked[: Config.EVIDENCE_RETURN_TOP_K]
-            returned_ids = {item.evidence_id for item in returned}
+            returned = ranked[: Config.RECORD_RETURN_TOP_K]
+            returned_ids = {item.record_id for item in returned}
             returned.extend(
                 item
                 for item in ranked
-                if item.kind == EvidenceKind.NODE
-                and item.evidence_id not in returned_ids
+                if item.kind == RecordKind.NODE
+                and item.record_id not in returned_ids
             )
             ranked = sorted(returned, key=self._sort_key, reverse=True)
 
         return RerankResult(
-            evidence=ranked,
-            original_evidence_count=original_count,
-            returned_evidence_count=len(ranked),
+            records=ranked,
+            original_record_count=original_count,
+            returned_record_count=len(ranked),
             rerank_used=True,
             truncated=truncated,
             details={

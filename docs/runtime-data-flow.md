@@ -124,7 +124,7 @@ score
 
 系统不再额外执行实体对查询或有限路径查询。如果多个实体候选之间存在真实
 直接关系，它会自然出现在某个候选节点的一跳结果中；没有出现时，只表示
-当前查询结果中没有直接关系证据，不会补造关系。
+当前查询结果中没有直接关系记录，不会补造关系。
 
 日志位置：
 
@@ -135,9 +135,9 @@ raw_record_count
 
 每条查询记录查询名称、参数和全部 Neo4j records。
 
-## 6. Evidence 构造
+## 6. Record 构造
 
-Neo4j records 被转换为两类统一证据：
+Neo4j records 被转换为两类统一记录：
 
 ```text
 node
@@ -152,12 +152,12 @@ explicit_relation
 
 此时仍未根据问题相关性排序。
 
-## 7. Evidence 重排
+## 7. Record 重排
 
 系统先用同一个 bge-m3 计算：
 
 ```text
-用户完整问题向量 vs 每条 Evidence.text 向量
+用户完整问题向量 vs 每条 Record.text 向量
 ```
 
 Embedding 粗排分数综合：
@@ -169,8 +169,8 @@ Embedding 粗排分数综合：
 + Label/关键词命中奖励
 ```
 
-粗排后最多选择配置数量的 Evidence 交给 `bge-reranker`，Reranker
-根据“用户问题 + Evidence 文本”重新评分。Reranker 不可用时自动保留
+粗排后最多选择配置数量的 Record 交给 `bge-reranker`，Reranker
+根据“用户问题 + Record 文本”重新评分。Reranker 不可用时自动保留
 Embedding 排序结果。
 
 完整重排日志：
@@ -178,19 +178,19 @@ Embedding 排序结果。
 ```text
 reranking.used
 reranking.error
-reranking.all_scored_evidence
+reranking.all_scored_records
 reranking.returned_order
-reranking.original_evidence_count
-reranking.returned_evidence_count
+reranking.original_record_count
+reranking.returned_record_count
 reranking.truncated
 reranking.reranker
 ```
 
-`all_scored_evidence` 保存每一条证据的文本、语义分数、最终分数、加分原因、是否返回以及返回排名。
+`all_scored_records` 保存每一条记录的文本、语义分数、最终分数、加分原因、是否返回以及返回排名。
 
 ## 8. 接口响应
 
-接口返回 Dify 需要的结构化 Evidence，不返回 LLM 原始输出、完整候选组和 Neo4j 原始 records。这些完整信息只保存在日志中。
+接口返回 Dify 需要的结构化 Record，不返回 LLM 原始输出、完整候选组和 Neo4j 原始 records。这些完整信息只保存在日志中。
 
 完整日志路径：
 

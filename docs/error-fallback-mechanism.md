@@ -8,7 +8,7 @@
 - 不自由生成 Cypher；
 - 不把用户文本拼接进 Cypher；
 - 不执行无锚点全图搜索；
-- 不伪造图中不存在的关系和证据。
+- 不伪造图中不存在的关系和记录。
 
 ## 2. 分阶段行为
 
@@ -21,8 +21,8 @@
 | 备用规划模型 | 同样失败 | 记录完整失败日志 | 500 + request_id |
 | RetrievalPlan 校验 | 实体不在候选、范围非法 | 丢弃非法选择；无实体则 unsupported | 200，`supported=false` |
 | Neo4j 查询 | 连接、超时、Cypher 执行错误 | 不让模型改写查询；记录失败日志 | 500 + request_id |
-| Evidence 构造 | 非预期数据结构 | 请求失败并记录上下文 | 500 + request_id |
-| Evidence 重排 | Embedding 或评分失败 | 保留图查询结果，节点优先，按配置截断 | 200，`rerank_used=false` |
+| Record 构造 | 非预期数据结构 | 请求失败并记录上下文 | 500 + request_id |
+| Record 重排 | Embedding 或评分失败 | 保留图查询结果，节点优先，按配置截断 | 200，`rerank_used=false` |
 | 审计日志写入 | 文件权限或磁盘错误 | 记录应用错误，不反向破坏成功响应 | 原业务响应不变 |
 
 ## 3. 主备规划模型
@@ -44,12 +44,12 @@ details.planner_fallback_used
 
 ## 4. 重排降级
 
-Neo4j 已经返回真实图数据后，如果 Evidence Embedding 失败，不应丢失真实结果。服务会：
+Neo4j 已经返回真实图数据后，如果 Record Embedding 失败，不应丢失真实结果。服务会：
 
-1. 保留全部原始 Evidence；
-2. 把节点 Evidence 排在前面；
+1. 保留全部原始 Record；
+2. 把节点 Record 排在前面；
 3. 超过阈值时按配置截断；
-4. 保证选中实体的节点 Evidence 尽量保留；
+4. 保证选中实体的节点 Record 尽量保留；
 5. 返回 `rerank_used=false`；
 6. 把异常写入 `details.rerank_error`。
 
