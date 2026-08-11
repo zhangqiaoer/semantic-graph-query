@@ -61,14 +61,15 @@ class RelationResolver:
         return None
 
     def prompt_text(self) -> str:
-        lines = []
+        items: list[str] = []
         for definition in self.definitions:
-            aliases = "、".join(definition.aliases) or "无"
-            lines.append(
-                f"- {definition.canonical_relation}: {definition.description}; "
-                f"常见表达={aliases}"
+            aliases = "、".join(definition.aliases)
+            items.append(
+                f"{definition.canonical_relation}（{aliases}）"
+                if aliases
+                else definition.canonical_relation
             )
-        return "\n".join(lines)
+        return "；".join(items)
 
     def public_schema(self) -> list[dict]:
         return [item.model_dump() for item in self.definitions]

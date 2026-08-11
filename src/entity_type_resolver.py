@@ -23,14 +23,7 @@ class EntityTypeResolver:
         ]
 
     def prompt_text(self) -> str:
-        lines: list[str] = []
-        for definition in self.definitions:
-            aliases = "、".join(definition.aliases) or "无"
-            lines.append(
-                f"- {definition.label}（{definition.name_zh}）："
-                f"{definition.description}；常见表达={aliases}"
-            )
-        return "\n".join(lines)
+        return "、".join(definition.name_zh for definition in self.definitions)
 
     def public_schema(self) -> list[dict]:
         return [item.model_dump() for item in self.definitions]
