@@ -34,12 +34,23 @@ class FakeRetriever:
                 definition="地下水定义",
                 score=0.91,
             ),
+            "三轴剪切试验": EntityCandidate(
+                text="三轴剪切试验",
+                canonical_name="三轴剪切试验",
+                entity_id="方法-001",
+                label="SurveyTestMethod",
+                entity_type="勘查与测试方法",
+                definition="测量抗剪强度的试验",
+                score=0.99,
+            ),
         }
 
     def retrieve(self, question, query_embedding=None):
         result = [self.items["滑坡"]] if "滑坡" in question else []
         if "地下水" in question:
             result.insert(0, self.items["地下水"])
+        if "三轴剪切试验" in question:
+            result.insert(0, self.items["三轴剪切试验"])
         return result
 
     def count(self):
@@ -55,12 +66,19 @@ class FakeRetriever:
 class FakePlanner:
     model_name = "fake-planner"
 
-    def extract_semantics(self, question, relation_definitions):
+    def extract_semantics(
+        self,
+        question,
+        entity_type_definitions,
+        relation_definitions,
+    ):
         entities = []
         if "地下水" in question:
             entities.append("地下水")
         if "滑坡" in question:
             entities.append("滑坡")
+        if "三轴剪切试验" in question:
+            entities.append("三轴剪切试验")
         relations = []
         if "诱发" in question:
             relations = ["诱发"]
@@ -68,13 +86,17 @@ class FakePlanner:
             relations = ["导致"]
         if "关系" in question:
             relations = ["关系"]
+        if "受什么影响" in question:
+            relations = ["受什么影响"]
         return json.dumps(
             {
-                "supported": bool(entities),
                 "entities": entities,
                 "relations": relations,
-                "keywords": ["因素"] if "因素" in question else [],
-                "reason": None if entities else "无实体",
+                "keywords": (
+                    ["指标"]
+                    if "指标" in question
+                    else (["因素"] if "因素" in question else [])
+                ),
             },
             ensure_ascii=False,
         )
@@ -82,8 +104,12 @@ class FakePlanner:
 
 class FakeRepository:
     def get_entity(self, entity_id):
-        name = "滑坡" if entity_id == "灾害-003" else "地下水"
-        label = "Hazard" if entity_id == "灾害-003" else "GeoEnvironment"
+        entities = {
+            "灾害-003": ("滑坡", "Hazard"),
+            "环境-031": ("地下水", "GeoEnvironment"),
+            "方法-001": ("三轴剪切试验", "SurveyTestMethod"),
+        }
+        name, label = entities[entity_id]
         return QueryExecution(
             "entity_properties",
             {"entity_id": entity_id},
@@ -134,6 +160,44 @@ class FakeRepository:
                         "name": "地下水",
                     },
                 },
+            ]
+        if entity_id == "方法-001":
+            records = [
+                {
+                    "source_labels": ["Concept", "SurveyTestMethod"],
+                    "source_properties": {
+                        "entity_id": "方法-001",
+                        "name": "三轴剪切试验",
+                        "entity_type": "勘查与测试方法",
+                    },
+                    "relation_type": "测量",
+                    "relation_properties": {},
+                    "target_labels": ["Concept", "AssessmentIndicator"],
+                    "target_properties": {
+                        "entity_id": "指标-001",
+                        "name": "抗剪强度",
+                        "entity_type": "评价指标",
+                    },
+                }
+            ]
+        if entity_id == "指标-001":
+            records = [
+                {
+                    "source_labels": ["Concept", "AssessmentIndicator"],
+                    "source_properties": {
+                        "entity_id": "指标-001",
+                        "name": "抗剪强度",
+                        "entity_type": "评价指标",
+                    },
+                    "relation_type": "受……影响",
+                    "relation_properties": {},
+                    "target_labels": ["Concept", "AssessmentIndicator"],
+                    "target_properties": {
+                        "entity_id": "指标-002",
+                        "name": "孔隙水压力",
+                        "entity_type": "评价指标",
+                    },
+                }
             ]
         return [
             QueryExecution("outgoing_neighborhood", {}, []),
@@ -191,3 +255,22 @@ def test_multiple_entities_use_one_hop_record():
     result = _service().search("地下水和滑坡有什么关系？", "request-4")
     assert result.retrieval_plan.query_scope.value == "multi_entity"
     assert any(item.relation_type == "受……影响" for item in result.records)
+
+
+def test_keyword_selected_intermediate_entity_expands_one_more_hop():
+    result = _service().search(
+        "三轴剪切试验测量的指标受什么影响",
+        "request-5",
+    )
+    matching = [
+        item
+        for item in result.records
+        if item.relation_type == "受……影响"
+        and item.source
+        and item.source.name == "抗剪强度"
+    ]
+    assert matching
+    assert matching[0].target.name == "孔隙水压力"
+    assert matching[0].metadata["expansion_depth"] == 2
+    assert matching[0].metadata["via_name"] == "抗剪强度"
+    assert matching[0].matched_entity_ids == ["方法-001"]

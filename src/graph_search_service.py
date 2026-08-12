@@ -365,7 +365,7 @@ class GraphSearchService:
     def _execute_plan(
         self,
         plan: RetrievalPlan,
-    ) -> tuple[list[Record], list[QueryExecution]]:
+    ) -> tuple[list[Record], list[QueryExecution], dict[str, Any]]:
         executions: list[QueryExecution] = []
         records: list[Record] = []
         for entity in plan.entities:#1 个图锚点
@@ -386,6 +386,8 @@ class GraphSearchService:
                     )
                 )
 
+        expansion = self._expand_second_hop(plan, records, executions)
+
         records = self.record_builder.deduplicate(records)
         if len(records) > Config.GRAPH_MAX_RECORDS:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
             nodes = [item for item in records if item.kind == RecordKind.NODE]
@@ -394,7 +396,141 @@ class GraphSearchService:
                 item for item in records if item.record_id not in node_ids
             ]
             records = (nodes + remaining)[: Config.GRAPH_MAX_RECORDS]
-        return records, executions
+        return records, executions, expansion
+
+    @staticmethod
+    def _entity_keyword_score(entity: Any, keywords: list[str]) -> int:
+        if entity is None or not entity.entity_id:
+            return 0
+        values = [
+            entity.name,
+            entity.entity_type,
+            str(entity.properties.get("classification_dimension", "")),
+            str(entity.properties.get("module", "")),
+        ]
+        return sum(
+            1
+            for keyword in keywords
+            if keyword and any(keyword in value for value in values if value)
+        )
+
+    def _expand_second_hop(
+        self,
+        plan: RetrievalPlan,
+        records: list[Record],
+        executions: list[QueryExecution],
+    ) -> dict[str, Any]:
+        """Expand selected first-hop entities only when the target relation is absent."""
+        result: dict[str, Any] = {
+            "enabled": Config.GRAPH_SECOND_HOP_ENABLED,
+            "triggered": False,
+            "reason": None,
+            "entities": [],
+            "record_count": 0,
+        }
+        if not Config.GRAPH_SECOND_HOP_ENABLED:
+            result["reason"] = "disabled"
+            return result
+        if not plan.relation_hints:
+            result["reason"] = "no_relation_hint"
+            return result
+        if any(
+            RecordReranker._relation_match_score(
+                item.relation_type,
+                plan.relation_hints,
+            )
+            for item in records
+            if item.kind == RecordKind.EXPLICIT_RELATION
+        ):
+            result["reason"] = "target_relation_found_at_first_hop"
+            return result
+        if not plan.keywords:
+            result["reason"] = "no_target_type_keyword"
+            return result
+
+        anchor_ids = {entity.entity_id for entity in plan.entities}
+        candidates: dict[str, dict[str, Any]] = {}
+        for item in records:
+            if item.kind != RecordKind.EXPLICIT_RELATION:
+                continue
+            origin_ids = item.matched_entity_ids
+            if not origin_ids:
+                continue
+            for entity in (item.source, item.target):
+                if entity is None or entity.entity_id in anchor_ids:
+                    continue
+                keyword_score = self._entity_keyword_score(
+                    entity,
+                    plan.keywords,
+                )
+                if keyword_score <= 0:
+                    continue
+                candidate = candidates.setdefault(
+                    entity.entity_id,
+                    {
+                        "entity": entity,
+                        "keyword_score": keyword_score,
+                        "origin_ids": set(),
+                    },
+                )
+                candidate["keyword_score"] = max(
+                    candidate["keyword_score"],
+                    keyword_score,
+                )
+                candidate["origin_ids"].update(origin_ids)
+
+        selected = sorted(
+            candidates.values(),
+            key=lambda item: (
+                item["keyword_score"],
+                item["entity"].name,
+            ),
+            reverse=True,
+        )[: Config.GRAPH_SECOND_HOP_MAX_ENTITIES]
+        if not selected:
+            result["reason"] = "no_keyword_matched_intermediate_entity"
+            return result
+
+        second_hop_records: list[Record] = []
+        for candidate in selected:
+            entity = candidate["entity"]
+            origin_ids = sorted(candidate["origin_ids"])
+            for neighborhood in self.repository.get_neighborhood(entity.entity_id):
+                executions.append(neighborhood)
+                built = self.record_builder.build_relation_record(
+                    neighborhood.records,
+                    plan,
+                )
+                for item in built:
+                    item.matched_entity_ids = origin_ids
+                    item.metadata.update(
+                        {
+                            "expansion_depth": 2,
+                            "via_entity_id": entity.entity_id,
+                            "via_name": entity.name,
+                        }
+                    )
+                second_hop_records.extend(built)
+
+        records.extend(second_hop_records)
+        result.update(
+            {
+                "triggered": True,
+                "reason": "target_relation_missing_at_first_hop",
+                "entities": [
+                    {
+                        "entity_id": item["entity"].entity_id,
+                        "name": item["entity"].name,
+                        "entity_type": item["entity"].entity_type,
+                        "keyword_score": item["keyword_score"],
+                        "origin_entity_ids": sorted(item["origin_ids"]),
+                    }
+                    for item in selected
+                ],
+                "record_count": len(second_hop_records),
+            }
+        )
+        return result
 
     def search(self, question: str, request_id: str) -> GraphSearchResult:
         started = time.perf_counter()
@@ -441,7 +577,8 @@ class GraphSearchService:
                 return result
 
             graph_started = time.perf_counter()
-            raw_records, executions = self._execute_plan(plan)
+            raw_records, executions, expansion = self._execute_plan(plan)
+            details["second_hop_expansion"] = expansion
             details["graph_query_ms"] = round(
                 (time.perf_counter() - graph_started) * 1000, 2
             )
@@ -592,6 +729,8 @@ class GraphSearchService:
             "limits": {
                 "neighbor_limit": Config.GRAPH_NEIGHBOR_LIMIT,
                 "max_records": Config.GRAPH_MAX_RECORDS,
+                "second_hop_enabled": Config.GRAPH_SECOND_HOP_ENABLED,
+                "second_hop_max_entities": Config.GRAPH_SECOND_HOP_MAX_ENTITIES,
             },
         }
 

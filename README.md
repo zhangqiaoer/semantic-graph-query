@@ -12,9 +12,9 @@
   -> bge-m3 分别检索每个实体提及并链接真实 entity_id
   -> 服务端生成受约束的 RetrievalPlan
   -> 固定 Cypher 查询节点与一跳显式关系
-  -> 双实体时查询直接关系，必要时查询最多 3 跳路径
+  -> 第一跳未命中目标关系时，按关键词选择中间实体并受控展开一次
   -> Neo4j records 转换为 Record
-  -> bge-m3 对 Record 语义排序
+  -> bge-m3 粗排 + Cross-Encoder 精排
   -> 返回结构化 Record 给 Dify
 ```
 
@@ -24,9 +24,8 @@
 
 - 按稳定 `entity_id` 查询节点自身属性；
 - 查询实体的入向和出向一跳显式关系；
-- 查询两个实体之间的双向直接关系；
-- 直接关系不存在时，可查询最多 3 跳的有限最短路径；
-- 节点、显式关系和路径 Record；
+- 第一跳未命中目标关系时，最多选择 5 个关键词匹配的中间实体进行一次二次展开；
+- 节点和显式关系 Record；
 - 实体分数、语义分数、关系提示和标签关键词综合排序；
 - 每请求完整 JSON 日志。
 
@@ -130,7 +129,7 @@ EMBEDDING_DIM=1024
 ```bash
 uv sync
 uv run python scripts/seed_chromadb.py --sync
-uv run uvicorn src.api_server:app --host 0.0.0.0 --port 8001
+uv run uvicorn src.api_server:app --host 0.0.0.0 --port 8023
 ```
 
 ## Docker 部署
@@ -169,14 +168,14 @@ docker compose up -d --build
 ### 健康检查
 
 ```bash
-curl -sS http://127.0.0.1:8001/health
-curl -sS http://127.0.0.1:8001/ready
+curl -sS http://127.0.0.1:8023/health
+curl -sS http://127.0.0.1:8023/ready
 ```
 
 ### RetrievalPlan
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8001/api/retrieval-plan \
+curl -sS -X POST http://127.0.0.1:8023/api/retrieval-plan \
   -H "Content-Type: application/json" \
   -d '{"query":"哪些因素可能诱发滑坡？","session_id":"manual-test"}' \
   | python3 -m json.tool --no-ensure-ascii
@@ -187,7 +186,7 @@ curl -sS -X POST http://127.0.0.1:8001/api/retrieval-plan \
 ### 图语义检索
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8001/api/graph-search \
+curl -sS -X POST http://127.0.0.1:8023/api/graph-search \
   -H "Content-Type: application/json" \
   -d '{"query":"哪些因素可能诱发滑坡？","session_id":"manual-test"}' \
   | python3 -m json.tool --no-ensure-ascii
@@ -270,7 +269,7 @@ docker compose config
 
 - 用户输入从不拼接进 Cypher；
 - `entity_id`、`project_key` 和 `limit` 全部参数化；
-- 路径上界只能从固定的 2 跳或 3 跳查询中选择；
+- 二次展开最多执行一次，不递归到第三跳；
 - 禁止 `CREATE`、`MERGE`、`DELETE`、`SET`、`CALL` 等操作；
 - 所有查询包含 `LIMIT`；
 - 生产数据库应使用只读账号；

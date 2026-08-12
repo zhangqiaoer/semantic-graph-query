@@ -72,6 +72,12 @@ class Config:
     )
     GRAPH_NEIGHBOR_LIMIT = _int("GRAPH_NEIGHBOR_LIMIT", 100, 1)
     GRAPH_MAX_RECORDS = _int("GRAPH_MAX_RECORDS", 200, 1)
+    GRAPH_SECOND_HOP_ENABLED = _bool("GRAPH_SECOND_HOP_ENABLED", True)
+    GRAPH_SECOND_HOP_MAX_ENTITIES = _int(
+        "GRAPH_SECOND_HOP_MAX_ENTITIES",
+        5,
+        1,
+    )
 
     # Record reranking
     RECORD_RERANK_THRESHOLD = _int("RECORD_RERANK_THRESHOLD", 30, 1)
@@ -98,7 +104,7 @@ class Config:
     # API and logging
     MAX_QUERY_LENGTH = _int("MAX_QUERY_LENGTH", 2000, 1)
     HOST = os.getenv("HOST", "0.0.0.0")
-    PORT = _int("PORT", 8001, 1)
+    PORT = _int("PORT", 8023, 1)
     LOG_DIR = os.getenv("LOG_DIR", "log")
     LOG_BACKUP_DAYS = _int("LOG_BACKUP_DAYS", 7, 0)
     API_INCLUDE_DEBUG = _bool("API_INCLUDE_DEBUG", False)

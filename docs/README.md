@@ -41,6 +41,11 @@ flowchart TD
     G --> J["构造 node Record"]
     H --> K["构造 explicit_relation Record"]
     I --> K
+    K --> X{"第一跳是否命中目标关系"}
+    X -->|"否"| Y["按关键词选择最多 5 个中间实体"]
+    Y --> Z["对中间实体再查询一次一跳邻域"]
+    Z --> K
+    X -->|"是"| L
     J --> L["去重与数量保护"]
     K --> L
     L --> M["Embedding 粗排"]
@@ -297,7 +302,7 @@ RETURN labels(neighbor) AS source_labels,
 LIMIT $limit
 ```
 
-每个锚点执行 3 次查询：1 次节点属性、1 次出向邻域、1 次入向邻域。
+每个原始锚点执行 3 次查询：1 次节点属性、1 次出向邻域、1 次入向邻域。
 
 所有查询都满足：
 
@@ -309,7 +314,28 @@ LIMIT $limit
 - 保留真实关系方向；
 - 禁止写操作、`CALL` 和无界路径。
 
-当前版本不查询两跳、三跳或实体两两最短路径，也不根据 `parent_category` 生成隐式边。
+### 8.4 按需二次展开
+
+第一跳没有出现 `relation_hints` 对应关系时，服务不会立即返回，而会检查一跳关系中的非锚点实体。只有实体的 `name`、`entity_type`、`classification_dimension` 或 `module` 命中 `keywords` 时，才可作为中间实体。
+
+中间实体最多选择 `GRAPH_SECOND_HOP_MAX_ENTITIES` 个，默认 5 个。服务只查询它们的入向和出向一跳关系，不额外生成中间实体 node，不递归到第三跳，也不执行实体两两最短路径。
+
+例如：
+
+```text
+三轴剪切试验 -[测量]-> 抗剪强度 -[受……影响]-> 孔隙水压力
+```
+
+问题中的关键词“指标”使“抗剪强度（评价指标）”成为中间实体；第一跳没有“受……影响”，因此继续展开一次。
+
+第二跳 Record 会记录：
+
+- `expansion_depth=2`；
+- `via_entity_id`；
+- `via_name`；
+- 原始锚点 `matched_entity_ids`。
+
+当前版本不根据 `parent_category` 生成隐式边。
 
 ## 9. 在线阶段四：Record 构造
 
@@ -445,6 +471,8 @@ node 和 explicit_relation 使用同一个 `final_score` 排序，不存在“�
 
 ```env
 GRAPH_MAX_RECORDS=200
+GRAPH_SECOND_HOP_ENABLED=true
+GRAPH_SECOND_HOP_MAX_ENTITIES=5
 RECORD_RERANK_THRESHOLD=50
 RERANK_PRESELECT_TOP_K=80
 RECORD_RETURN_TOP_K=50
@@ -455,7 +483,7 @@ RECORD_RETURN_TOP_K=50
 ### 13.1 健康检查
 
 ```bash
-curl -sS http://127.0.0.1:8001/health
+curl -sS http://127.0.0.1:8023/health
 ```
 
 仅表示进程可以响应。
@@ -463,7 +491,7 @@ curl -sS http://127.0.0.1:8001/health
 ### 13.2 就绪检查
 
 ```bash
-curl -sS http://127.0.0.1:8001/ready \
+curl -sS http://127.0.0.1:8023/ready \
   | python3 -m json.tool --no-ensure-ascii
 ```
 
@@ -472,7 +500,7 @@ curl -sS http://127.0.0.1:8001/ready \
 ### 13.3 Schema 摘要
 
 ```bash
-curl -sS http://127.0.0.1:8001/api/schema \
+curl -sS http://127.0.0.1:8023/api/schema \
   | python3 -m json.tool --no-ensure-ascii
 ```
 
@@ -481,7 +509,7 @@ curl -sS http://127.0.0.1:8001/api/schema \
 ### 13.4 只生成 RetrievalPlan
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8001/api/retrieval-plan \
+curl -sS -X POST http://127.0.0.1:8023/api/retrieval-plan \
   -H "Content-Type: application/json" \
   -d '{"query":"哪些因素可能诱发滑坡？","session_id":"manual-test"}' \
   | python3 -m json.tool --no-ensure-ascii
@@ -492,7 +520,7 @@ curl -sS -X POST http://127.0.0.1:8001/api/retrieval-plan \
 ### 13.5 完整图检索
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8001/api/graph-search \
+curl -sS -X POST http://127.0.0.1:8023/api/graph-search \
   -H "Content-Type: application/json" \
   -d '{"query":"哪些因素可能诱发滑坡？","session_id":"manual-test"}' \
   | python3 -m json.tool --no-ensure-ascii
@@ -522,7 +550,7 @@ curl -sS -X POST http://127.0.0.1:8001/api/graph-search \
 Dify HTTP 节点：
 
 ```text
-POST http://172.16.40.32:8001/api/graph-search
+POST http://172.16.40.32:8023/api/graph-search
 Content-Type: application/json
 ```
 
@@ -617,6 +645,7 @@ log/graph_search/YYYY-MM-DD/HHMMSS_microseconds_request-id.json
 - 实体链接：`ENTITY_RETRIEVAL_*`、`ENTITY_LINK_MAX_CANDIDATES`；
 - ChromaDB：`CHROMADB_*`；
 - 图边界：`GRAPH_NEIGHBOR_LIMIT`、`GRAPH_MAX_RECORDS`；
+- 受控展开：`GRAPH_SECOND_HOP_ENABLED`、`GRAPH_SECOND_HOP_MAX_ENTITIES`；
 - 粗排权重：`SEMANTIC_SCORE_WEIGHT`、`ENTITY_SCORE_WEIGHT`、`RELATION_BONUS_WEIGHT`、`ATTRIBUTE_BONUS_WEIGHT`；
 - 精排：`RERANK_*`、`RERANKER_SCORE_WEIGHT`；
 - 返回边界：`RECORD_RERANK_THRESHOLD`、`RERANK_PRESELECT_TOP_K`、`RECORD_RETURN_TOP_K`；
@@ -724,18 +753,19 @@ data/input/relation_definitions.json      真实关系、方向、别名和说�
 - 实体分类及上位概念的显式关系；
 - 某实体的一跳入向和出向业务关系；
 - 多个用户实体分别锚定后的一跳关系检索；
+- 第一跳关系能够提供关键词匹配中间实体的受控两跳问题；
 - 因素、机理、特征、结构部位、指标、措施、后果等概念关系问答。
 
 当前不适合：
 
 - 图中不存在的事件、地点、次数、时间和实时监测值；
 - 无明确实体锚点的问题；
-- 依赖两跳以上路径才能回答的问题；
+- 第一跳无法识别中间实体，或依赖三跳及以上路径才能回答的问题；
 - 依赖 `parent_category` 推导但没有显式边的数据；
 - 需要聚合、计数、区间过滤或复杂计算的问题；
 - 让后端直接生成最终自然语言答案。
 
-如果后续需要多跳，应先确认图数据质量和路径业务含义，再增加有上界、有节点数限制的独立通用查询，不能恢复为自由 Cypher。
+如果后续需要三跳及以上，应先确认图数据质量和路径业务含义，再增加有上界、有节点数限制的独立通用查询，不能恢复为自由 Cypher。
 
 ## 23. 推荐验收问题
 
