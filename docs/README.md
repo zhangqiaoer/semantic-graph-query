@@ -318,14 +318,18 @@ LIMIT $limit
 
 ### 8.4 LLM 判断式二次展开
 
-完成第一跳后，服务把用户问题、精简后的第一跳 Record，以及第一跳中真实出现的非锚点实体交给 LLM。LLM 只判断两件事：
+完成第一跳后，服务先用问题与 Record 文本的 Embedding 相似度进行轻量粗排。粗排同时保留原始锚点 node、优先保留命中关系提示的事实，并限制单个非锚点实体占用的关系数量，避免两百多条结果直接进入 Prompt。
+
+该步骤只生成判断 LLM 使用的精简副本，不删除完整第一跳 Records。默认最多发送 `EXPANSION_DECISION_TOP_K=40` 条，每个非锚点实体最多保留 `EXPANSION_DECISION_PER_ENTITY_LIMIT=4` 条关系。
+
+随后服务把用户问题、精简后的第一跳 Record，以及精简结果中真实出现的非锚点实体交给 LLM。LLM 只判断两件事：
 
 1. 第一跳信息是否足够直接回答问题；
 2. 若不足，应选择哪些第一跳实体继续查询。
 
 LLM 只返回 `sufficient`、`expand_entity_ids` 和简短 `reason`，不生成 Cypher、不回答问题。后端会再次校验每个 ID 必须来自第一跳 Record，过滤模型创造或修改的 ID。
 
-被选实体最多 `GRAPH_SECOND_HOP_MAX_ENTITIES` 个，默认 5 个。服务对它们复用完全相同的入向、出向一跳查询；不递归到第三跳，也不执行实体两两最短路径。判断模型失败时保留第一跳结果，不让整个请求失败。
+被选实体最多 `GRAPH_SECOND_HOP_MAX_ENTITIES` 个，默认 5 个。服务对它们复用完全相同的入向、出向一跳查询；不递归到第三跳，也不执行实体两两最短路径。判断模型失败时保留第一跳结果，不让整个请求失败。二跳结束后，完整第一跳和二跳 Records 合并，再执行正式的 Embedding + Cross-Encoder 最终重排。
 
 例如：
 

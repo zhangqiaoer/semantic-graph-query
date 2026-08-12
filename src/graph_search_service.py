@@ -367,6 +367,7 @@ class GraphSearchService:
         self,
         plan: RetrievalPlan,
         question: str,
+        question_embedding: list[float],
     ) -> tuple[list[Record], list[QueryExecution], dict[str, Any]]:
         executions: list[QueryExecution] = []
         records: list[Record] = []
@@ -393,6 +394,7 @@ class GraphSearchService:
             plan,
             records,
             executions,
+            question_embedding,
         )
 
         records = self.record_builder.deduplicate(records)
@@ -454,6 +456,7 @@ class GraphSearchService:
         plan: RetrievalPlan,
         records: list[Record],
         executions: list[QueryExecution],
+        question_embedding: list[float],
     ) -> dict[str, Any]:
         """Let the LLM assess first-hop sufficiency and select one-time expansion anchors."""
         result: dict[str, Any] = {
@@ -466,14 +469,22 @@ class GraphSearchService:
         if not Config.GRAPH_SECOND_HOP_ENABLED:
             result["reason"] = "disabled"
             return result
-        candidates = self._first_hop_entities(plan, records)
+        # 只精简 LLM 的判断上下文；完整第一跳 Records 继续保留到最终重排。
+        decision_records, prefilter = self.reranker.prefilter_for_expansion(
+            question,
+            records,
+            plan,
+            question_embedding,
+        )
+        result["prefilter"] = prefilter
+        candidates = self._first_hop_entities(plan, decision_records)
         if not candidates:
             result["reason"] = "no_first_hop_entity_available"
             return result
 
         decision_model = self.planner.model_name
         decision_fallback_used = False
-        record_payload = self._expansion_record_payload(records)
+        record_payload = self._expansion_record_payload(decision_records)
         candidate_payload = list(candidates.values())
         try:
             raw_decision = self.planner.decide_expansion(
@@ -616,6 +627,7 @@ class GraphSearchService:
             raw_records, executions, expansion = self._execute_plan(
                 plan,
                 question,
+                query_embedding,
             )
             details["second_hop_expansion"] = expansion
             details["graph_query_ms"] = round(

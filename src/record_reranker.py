@@ -111,6 +111,99 @@ class RecordReranker:
                 return 0.7
         return 0.0
 
+    @staticmethod
+    def _related_entity_ids(
+        item: Record,
+        anchor_ids: set[str],
+    ) -> list[str]:
+        """Return non-anchor entities represented by one first-hop Record."""
+        result: list[str] = []
+        for entity in (item.source, item.target):
+            if (
+                entity
+                and entity.entity_id
+                and entity.entity_id not in anchor_ids
+                and entity.entity_id not in result
+            ):
+                result.append(entity.entity_id)
+        return result
+
+    def prefilter_for_expansion(
+        self,
+        question: str,
+        records: list[Record],
+        plan: RetrievalPlan,
+        question_embedding: list[float] | None = None,
+    ) -> tuple[list[Record], dict[str, int | bool]]:
+        """Embedding-only shortlist for the LLM; it never removes final Records."""
+        if len(records) <= Config.EXPANSION_DECISION_TOP_K:
+            return records, {
+                "used": False,
+                "input_count": len(records),
+                "output_count": len(records),
+            }
+
+        query_vector = question_embedding or self.embedding.embed([question])[0]
+        vectors = self.embedding.embed([item.text for item in records])
+        scored: list[tuple[Record, float, float]] = []
+        for item, vector in zip(records, vectors):
+            semantic = max(
+                0.0,
+                finite_score(cosine_similarity(query_vector, vector)),
+            )
+            relation = self._relation_match_score(
+                item.relation_type,
+                plan.relation_hints,
+            )
+            # 关系提示优先，其余记录按问题与文本的语义相似度排序。
+            scored.append((item, relation, semantic))
+        scored.sort(key=lambda value: (value[1], value[2]), reverse=True)
+
+        limit = Config.EXPANSION_DECISION_TOP_K
+        anchor_ids = {entity.entity_id for entity in plan.entities}
+        selected: list[Record] = []
+        selected_ids: set[str] = set()
+        per_entity_count: dict[str, int] = {}
+
+        def add(item: Record, *, enforce_entity_limit: bool) -> bool:
+            if item.record_id in selected_ids or len(selected) >= limit:
+                return False
+            related_ids = self._related_entity_ids(item, anchor_ids)
+            if enforce_entity_limit and related_ids and all(
+                per_entity_count.get(entity_id, 0)
+                >= Config.EXPANSION_DECISION_PER_ENTITY_LIMIT
+                for entity_id in related_ids
+            ):
+                return False
+            selected.append(item)
+            selected_ids.add(item.record_id)
+            for entity_id in related_ids:
+                per_entity_count[entity_id] = (
+                    per_entity_count.get(entity_id, 0) + 1
+                )
+            return True
+
+        # 原始锚点节点始终进入判断上下文，避免 LLM 丢失问题主体。
+        for item, _, _ in scored:
+            if item.kind == RecordKind.NODE:
+                add(item, enforce_entity_limit=False)
+        # 精确或兼容命中关系提示的事实优先保留。
+        for item, relation, _ in scored:
+            if relation:
+                add(item, enforce_entity_limit=True)
+        # 对其余关系设置单实体配额，避免热门实体占满整个上下文。
+        for item, _, _ in scored:
+            add(item, enforce_entity_limit=True)
+        # 配额导致未满时，再按总分补齐，充分利用可用上下文。
+        for item, _, _ in scored:
+            add(item, enforce_entity_limit=False)
+
+        return selected, {
+            "used": True,
+            "input_count": len(records),
+            "output_count": len(selected),
+        }
+
     def rerank(
         self,
         question: str,

@@ -290,7 +290,7 @@ def test_multiple_entities_use_one_hop_record():
     assert any(item.relation_type == "受……影响" for item in result.records)
 
 
-def test_keyword_selected_intermediate_entity_expands_one_more_hop():
+def test_llm_selected_intermediate_entity_expands_one_more_hop():
     result = _service().search(
         "三轴剪切试验测量的指标受什么影响",
         "request-5",
@@ -307,3 +307,41 @@ def test_keyword_selected_intermediate_entity_expands_one_more_hop():
     assert matching[0].metadata["expansion_depth"] == 2
     assert matching[0].metadata["via_name"] == "抗剪强度"
     assert matching[0].matched_entity_ids == ["方法-001"]
+
+
+def test_expansion_prefilter_limits_llm_input_without_deleting_records(monkeypatch):
+    service = _service()
+    plan, _, query_embedding, _ = service._plan(
+        "三轴剪切试验测量的指标受什么影响"
+    )
+    node_execution = service.repository.get_entity("方法-001")
+    records = service.record_builder.build_node_record(
+        node_execution.records,
+        plan,
+    )
+    for execution in service.repository.get_neighborhood("方法-001"):
+        records.extend(
+            service.record_builder.build_relation_record(
+                execution.records,
+                plan,
+            )
+        )
+    relation = next(item for item in records if item.relation_type == "测量")
+    for index in range(4):
+        copied = relation.model_copy(deep=True)
+        copied.record_id = f"extra-{index}"
+        copied.text = f"补充关系 {index}"
+        records.append(copied)
+    monkeypatch.setattr(
+        "src.config.Config.EXPANSION_DECISION_TOP_K",
+        2,
+    )
+    selected, details = service.reranker.prefilter_for_expansion(
+        "三轴剪切试验测量的指标受什么影响",
+        records,
+        plan,
+        query_embedding,
+    )
+    assert details == {"used": True, "input_count": 6, "output_count": 2}
+    assert len(selected) == 2
+    assert len(records) == 6

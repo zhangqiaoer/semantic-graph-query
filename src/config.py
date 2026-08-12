@@ -78,6 +78,12 @@ class Config:
         5,
         1,
     )
+    EXPANSION_DECISION_TOP_K = _int("EXPANSION_DECISION_TOP_K", 40, 1)
+    EXPANSION_DECISION_PER_ENTITY_LIMIT = _int(
+        "EXPANSION_DECISION_PER_ENTITY_LIMIT",
+        4,
+        1,
+    )
 
     # Record reranking
     RECORD_RERANK_THRESHOLD = _int("RECORD_RERANK_THRESHOLD", 30, 1)
