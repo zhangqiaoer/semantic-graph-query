@@ -274,21 +274,16 @@ class GraphSearchService:
     ) -> RerankResult:
         ranked = sorted(
             records,
-            key=lambda item: item.kind == RecordKind.NODE,
+            key=lambda item: item.final_score,
             reverse=True,
         )
         original_count = len(ranked)
         truncated = original_count > Config.RECORD_RERANK_THRESHOLD
         if truncated:
-            selected = ranked[: Config.RECORD_RETURN_TOP_K]
-            selected_ids = {item.record_id for item in selected}
-            selected.extend(
-                item
-                for item in ranked
-                if item.kind == RecordKind.NODE
-                and item.record_id not in selected_ids
+            ranked = RecordReranker._preserve_nodes_with_limit(
+                ranked,
+                Config.RECORD_RETURN_TOP_K,
             )
-            ranked = selected
         return RerankResult(
             records=ranked,
             original_record_count=original_count,
