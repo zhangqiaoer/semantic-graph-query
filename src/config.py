@@ -76,10 +76,13 @@ class Config:
     # Record reranking
     RECORD_RERANK_THRESHOLD = _int("RECORD_RERANK_THRESHOLD", 30, 1)
     RECORD_RETURN_TOP_K = _int("RECORD_RETURN_TOP_K", 30, 1)
-    SEMANTIC_SCORE_WEIGHT = _float("SEMANTIC_SCORE_WEIGHT", 0.70)
+    SEMANTIC_SCORE_WEIGHT = _float("SEMANTIC_SCORE_WEIGHT", 0.60)
     ENTITY_SCORE_WEIGHT = _float("ENTITY_SCORE_WEIGHT", 0.20)
-    RELATION_BONUS_WEIGHT = _float("RELATION_BONUS_WEIGHT", 0.08)
-    LABEL_BONUS_WEIGHT = _float("LABEL_BONUS_WEIGHT", 0.02)
+    RELATION_BONUS_WEIGHT = _float("RELATION_BONUS_WEIGHT", 0.18)
+    ATTRIBUTE_BONUS_WEIGHT = _float(
+        "ATTRIBUTE_BONUS_WEIGHT",
+        _float("LABEL_BONUS_WEIGHT", 0.02),
+    )
     RERANK_ENABLED = _bool("RERANK_ENABLED", True)
     RERANK_API_TYPE = os.getenv("RERANK_API_TYPE", "standard")
     RERANK_API_BASE = os.getenv("RERANK_BASE_URL")
@@ -129,7 +132,7 @@ class Config:
             cls.SEMANTIC_SCORE_WEIGHT,
             cls.ENTITY_SCORE_WEIGHT,
             cls.RELATION_BONUS_WEIGHT,
-            cls.LABEL_BONUS_WEIGHT,
+            cls.ATTRIBUTE_BONUS_WEIGHT,
         ]
         if sum(weights) <= 0:
             raise ValueError("At least one record score weight must be positive")

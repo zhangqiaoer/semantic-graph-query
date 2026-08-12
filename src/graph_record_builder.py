@@ -54,6 +54,11 @@ def _relation_text(
     relation_type: str,
     target: GraphEntity,
 ) -> str:
+    def typed_name(entity: GraphEntity) -> str:
+        if entity.entity_type:
+            return f"{entity.name}（{entity.entity_type}）"
+        return entity.name
+
     predicates = {
         "归属于模块": "{source}归属于{target}模块。",
         "属于": "{source}属于{target}。",
@@ -95,9 +100,11 @@ def _relation_text(
         "驱动": "{source}驱动{target}。",
     }
     predicate = predicates.get(relation_type)
+    source_name = typed_name(source)
+    target_name = typed_name(target)
     if predicate:
-        return predicate.format(source=source.name, target=target.name)
-    return f"{source.name}{relation_type}{target.name}。"
+        return predicate.format(source=source_name, target=target_name)
+    return f"{source_name}{relation_type}{target_name}。"
 
 #从 Neo4j 返回的多个实体节点中，筛选出属于当前 RetrievalPlan 查询目标的节点 ID
 def _matched_ids(plan: RetrievalPlan, *entities: GraphEntity) -> list[str]:

@@ -83,6 +83,7 @@ def test_node_and_directed_relation_record():
     assert "概念名称：滑坡" in nodes[0].text
     assert relations[0].direction == "河流冲刷 -> 滑坡"
     assert relations[0].relation_type == "可能诱发"
+    assert relations[0].text == "河流冲刷（影响因素）可能诱发滑坡（灾害类型）。"
 
 
 def test_reranker_keeps_all_small_result_sets_and_prioritizes_relation():
@@ -131,3 +132,14 @@ def test_reranker_keeps_all_small_result_sets_and_prioritizes_relation():
     assert result.truncated is False
     assert result.records[0].relation_type == "可能诱发"
     assert "relation_hint_exact" in result.records[0].rerank_reasons
+
+
+def test_inverse_relation_expression_receives_compatible_bonus():
+    assert RecordReranker._relation_match_score(
+        "由……诱发",
+        ["可能诱发"],
+    ) == 0.7
+    assert RecordReranker._relation_match_score(
+        "控制",
+        ["受……控制"],
+    ) == 0.0
