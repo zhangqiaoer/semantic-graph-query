@@ -46,19 +46,52 @@ class RelationResolver:
             if hint in definition.aliases:
                 return definition.canonical_relation
 
-        # 3. 标准关系包含匹配
+        # 3. 包含匹配只接受“已定义表达出现在用户关系短语中”。
+        # 多项命中时优先更具体的长表达；同长度指向不同关系则不猜测。
+        candidates: list[tuple[int, str]] = []
         for definition in self.definitions:
-            relation = definition.canonical_relation
-            if relation and (relation in hint or hint in relation):
-                return relation
+            expressions = [definition.canonical_relation, *definition.aliases]
+            for expression in expressions:
+                matched_length = self._matched_length(expression, hint)
+                if matched_length:
+                    candidates.append(
+                        (matched_length, definition.canonical_relation)
+                    )
 
-        # 4. 别名包含匹配
-        for definition in self.definitions:
-            for alias in definition.aliases:
-                if alias and (alias in hint or hint in alias):
-                    return definition.canonical_relation
+        if not candidates:
+            return None
 
-        return None
+        longest = max(length for length, _ in candidates)
+        matches = {
+            relation
+            for length, relation in candidates
+            if length == longest
+        }
+        if len(matches) != 1:
+            return None
+        return matches.pop()
+
+    @staticmethod
+    def _matched_length(expression: str, hint: str) -> int:
+        """Return specificity when an expression occurs in a relation phrase."""
+        if not expression:
+            return 0
+        if expression in hint:
+            return len(expression)
+        if "……" not in expression:
+            return 0
+
+        cursor = 0
+        matched_length = 0
+        for part in expression.split("……"):
+            if not part:
+                continue
+            position = hint.find(part, cursor)
+            if position < 0:
+                return 0
+            cursor = position + len(part)
+            matched_length += len(part)
+        return matched_length
 
     def prompt_text(self) -> str:
         items: list[str] = []

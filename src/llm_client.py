@@ -49,8 +49,7 @@ class OpenAIPlannerLLM:
 从用户问题中提取：
 - entities：用户明确说出的具体概念、对象或名称原文；
 - relations：用户明确表达的关系或动作原文；
-- keywords：表示待查询对象类型、范围或目标的核心词；
-- supported：entities 非空时为 true，否则为 false。
+- keywords：表示待查询对象类型、范围或目标的核心词。
 
 实体类型参考：{entity_type_definitions}
 真实关系及常见表达参考：{relation_definitions}
@@ -62,18 +61,17 @@ class OpenAIPlannerLLM:
 4. 疑问词指向的未知答案不是实体；“哪些、什么、怎么、是否”等普通疑问词不是关键词。
 5. 关系可以连接一个已知实体和一个未知对象，不要求问题中同时出现两个实体。
 6. 关系参考只帮助识别语义，relations 仍输出用户原文，不替换成标准关系。
-7. supported=true 时 reason 为 null；supported=false 时 reason 简要说明未识别到明确实体。
-8. 只输出合法 JSON，不输出 Markdown、解释或思考过程。
+7. 没有识别到实体时，entities 输出空数组，是否支持查询由后端判断。
+8. 只输出 entities、relations、keywords 三个字段，不增加其他字段。
+9. 只输出合法 JSON，不输出 Markdown、解释或思考过程。
 
 用户问题：{question}
 
 输出格式：
 {{
-  "supported": true,
-  "entities": ["实体原文"],
-  "relations": ["关系原文"],
-  "keywords": ["核心关键词"],
-  "reason": null
+  "entities": ["实体"],
+  "relations": ["关系"],
+  "keywords": ["核心关键词"]
 }}"""
         response = self.client.invoke(prompt)
         content = response.content

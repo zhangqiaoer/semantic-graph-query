@@ -39,11 +39,9 @@ class EntityCandidate(BaseModel):
 class SemanticExtraction(BaseModel):
     """LLM 从用户原问题中抽取的实体、关系和关键词。"""
 
-    supported: bool
     entities: list[str] = Field(default_factory=list, max_length=5)
     relations: list[str] = Field(default_factory=list, max_length=8)
     keywords: list[str] = Field(default_factory=list, max_length=12)
-    reason: str | None = None
 
 
 class EntitySelection(BaseModel):
@@ -61,7 +59,7 @@ class RetrievalPlan(BaseModel):
     """服务端生成的受约束图检索计划，不包含任何自由 Cypher。"""
 
     supported: bool
-    entities: list[EntitySelection] = Field(default_factory=list, max_length=15)
+    entities: list[EntitySelection] = Field(default_factory=list)
     relation_hints: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     query_scope: QueryScope

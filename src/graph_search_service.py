@@ -127,11 +127,10 @@ class GraphSearchService:
             (time.perf_counter() - planner_started) * 1000, 2
         )
 
-        if not extraction.supported or not extraction.entities:#提取的结果中没有实体
+        if not extraction.entities:#提取结果中没有实体时，由后端判定不支持
             return (
                 unsupported_plan(
-                    extraction.reason
-                    or "未能从当前知识图谱中识别出可靠的查询实体"
+                    "未能从当前知识图谱中识别出可靠的查询实体"
                 ),
                 [],
                 [],
