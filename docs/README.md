@@ -348,6 +348,17 @@ LLM 看到第一跳只说明“三轴剪切试验测量抗剪强度”，尚未�
 
 日志的 `details.second_hop_expansion` 还会记录充分性判断结果、使用模型、是否切换备用模型、最终选择实体和新增 Record 数量。
 
+当二跳实际执行后，接口响应还会增加 `second_hop`：
+
+- `expanded_entities`：本次继续展开的第一跳真实实体；
+- `generated_record_count`：图查询生成的二跳 Record 数量；
+- `returned_record_count`：最终重排后返回的二跳 Record 数量；
+- `fallback_used`：是否因判断模型失败而使用本地受约束兜底；
+- `decision`：充分性判断及选择原因；
+- `records`：最终响应中保留下来的二跳 Records。
+
+若主、备用判断模型均超时，服务会按 `keywords` 对第一跳真实实体的名称、业务类型、分类维度和模块进行匹配，并优先选择位于关系提示对应边上的实体。该兜底仍只能扩展第一跳已经出现的 `entity_id`，不会创建实体或自由查询。
+
 当前版本不根据 `parent_category` 生成隐式边。
 
 ## 9. 在线阶段四：Record 构造

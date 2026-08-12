@@ -38,6 +38,7 @@ from src.schemas import (
     RetrievalPlan,
     RetrievalPlanResult,
     RerankResult,
+    SecondHopResult,
 )
 
 
@@ -450,6 +451,79 @@ class GraphSearchService:
                 )
         return entities
 
+    @staticmethod
+    def _fallback_expansion_entity_ids(
+        plan: RetrievalPlan,
+        records: list[Record],
+        candidates: dict[str, dict[str, Any]],
+    ) -> list[str]:
+        """Select real first-hop entities by requested type when the LLM times out."""
+        scores: dict[str, tuple[int, float]] = {}
+        # 多段问题应从第一段关系的结果继续展开，而不是选择最终答案类型。
+        bridge_hints = plan.relation_hints[:1]
+        for item in records:
+            if item.kind != RecordKind.EXPLICIT_RELATION:
+                continue
+            relation_score = RecordReranker._relation_match_score(
+                item.relation_type,
+                bridge_hints,
+            )
+            if bridge_hints and relation_score <= 0:
+                continue
+            for entity in (item.source, item.target):
+                if entity is None or entity.entity_id not in candidates:
+                    continue
+                searchable = " ".join(
+                    [
+                        entity.name,
+                        entity.entity_type,
+                        str(entity.properties.get("classification_dimension", "")),
+                        str(entity.properties.get("module", "")),
+                    ]
+                )
+                keyword_score = sum(
+                    1
+                    for keyword in plan.keywords
+                    if keyword and keyword in searchable
+                )
+                if keyword_score:
+                    scores[entity.entity_id] = max(
+                        scores.get(entity.entity_id, (0, 0.0)),
+                        (keyword_score, relation_score),
+                    )
+        return [
+            entity_id
+            for entity_id, _ in sorted(
+                scores.items(),
+                key=lambda item: item[1],
+                reverse=True,
+            )[: Config.GRAPH_SECOND_HOP_MAX_ENTITIES]
+        ]
+
+    @staticmethod
+    def _public_second_hop(
+        expansion: dict[str, Any],
+        returned_records: list[Record],
+    ) -> SecondHopResult | None:
+        """Expose generated second-hop facts without returning internal errors or prompts."""
+        if not expansion.get("triggered"):
+            return None
+        second_hop_records = [
+            item
+            for item in returned_records
+            if item.metadata.get("expansion_depth") == 2
+        ]
+        return SecondHopResult(
+            triggered=True,
+            reason=str(expansion.get("reason") or "second_hop_expanded"),
+            expanded_entities=expansion.get("entities") or [],
+            generated_record_count=int(expansion.get("record_count") or 0),
+            returned_record_count=len(second_hop_records),
+            fallback_used=bool(expansion.get("fallback_used")),
+            decision=expansion.get("decision"),
+            records=second_hop_records,
+        )
+
     def _expand_second_hop(
         self,
         question: str,
@@ -486,6 +560,7 @@ class GraphSearchService:
         decision_fallback_used = False
         record_payload = self._expansion_record_payload(decision_records)
         candidate_payload = list(candidates.values())
+        fallback_used = False
         try:
             raw_decision = self.planner.decide_expansion(
                 question,
@@ -515,21 +590,33 @@ class GraphSearchService:
                     error = backup_error
             if error is not None:
                 logger.warning(
-                    "二跳充分性判断失败，保留第一跳结果: %s",
+                    "二跳充分性判断失败，尝试受约束本地兜底: %s",
                     error,
                     exc_info=True,
                 )
-                result.update(
-                    {
-                        "reason": "expansion_decision_failed",
-                        "error": {
-                            "type": type(error).__name__,
-                            "message": str(error),
-                        },
-                    }
+                fallback_ids = self._fallback_expansion_entity_ids(
+                    plan,
+                    decision_records,
+                    candidates,
                 )
-                return result
-        selected_ids = []
+                if not fallback_ids:
+                    result.update(
+                        {
+                            "reason": "expansion_decision_failed",
+                            "error": {
+                                "type": type(error).__name__,
+                                "message": str(error),
+                            },
+                        }
+                    )
+                    return result
+                fallback_used = True
+                decision = ExpansionDecision(
+                    sufficient=False,
+                    expand_entity_ids=fallback_ids,
+                    reason="判断模型失败，按第一跳真实实体类型执行受约束兜底",
+                )
+        selected_ids: list[str] = []
         for entity_id in decision.expand_entity_ids:
             if entity_id in candidates and entity_id not in selected_ids:
                 selected_ids.append(entity_id)
@@ -538,6 +625,7 @@ class GraphSearchService:
         result["decision"] = decision.model_dump()
         result["decision_model"] = decision_model
         result["decision_fallback_used"] = decision_fallback_used
+        result["fallback_used"] = fallback_used
         if decision.sufficient:
             result["reason"] = "first_hop_sufficient"
             return result
@@ -570,7 +658,11 @@ class GraphSearchService:
         result.update(
             {
                 "triggered": True,
-                "reason": "llm_requested_expansion",
+                "reason": (
+                    "local_fallback_requested_expansion"
+                    if fallback_used
+                    else "llm_requested_expansion"
+                ),
                 "entities": [
                     candidates[entity_id] for entity_id in selected_ids
                 ],
@@ -678,6 +770,10 @@ class GraphSearchService:
                 returned_record_count=reranked.returned_record_count,
                 rerank_used=reranked.rerank_used,
                 truncated=reranked.truncated,
+                second_hop=self._public_second_hop(
+                    expansion,
+                    reranked.records,
+                ),
                 duration_ms=duration_ms,
                 debug=debug,
             )

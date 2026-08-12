@@ -154,6 +154,19 @@ class RerankResult(BaseModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+class SecondHopResult(BaseModel):
+    """Public summary of a one-time second-hop expansion."""
+
+    triggered: bool
+    reason: str
+    expanded_entities: list[dict[str, Any]] = Field(default_factory=list)
+    generated_record_count: int = 0
+    returned_record_count: int = 0
+    fallback_used: bool = False
+    decision: dict[str, Any] | None = None
+    records: list[Record] = Field(default_factory=list)
+
+
 class QueryRequest(BaseModel):
     """图检索接口请求；query 是当前唯一业务必填字段。"""
 
@@ -200,6 +213,7 @@ class GraphSearchResult(BaseModel):
     returned_record_count: int
     rerank_used: bool
     truncated: bool
+    second_hop: SecondHopResult | None = None
     error: str | None = None
     duration_ms: float
     debug: dict[str, Any] | None = None

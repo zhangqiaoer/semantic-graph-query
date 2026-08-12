@@ -307,6 +307,10 @@ def test_llm_selected_intermediate_entity_expands_one_more_hop():
     assert matching[0].metadata["expansion_depth"] == 2
     assert matching[0].metadata["via_name"] == "抗剪强度"
     assert matching[0].matched_entity_ids == ["方法-001"]
+    assert result.second_hop is not None
+    assert result.second_hop.expanded_entities[0]["name"] == "抗剪强度"
+    assert result.second_hop.generated_record_count == 1
+    assert result.second_hop.records
 
 
 def test_expansion_prefilter_limits_llm_input_without_deleting_records(monkeypatch):
