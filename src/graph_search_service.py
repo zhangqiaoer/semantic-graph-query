@@ -456,19 +456,46 @@ class GraphSearchService:
         plan: RetrievalPlan,
         records: list[Record],
         candidates: dict[str, dict[str, Any]],
-    ) -> list[str]:
-        """Select real first-hop entities by requested type when the LLM times out."""
-        scores: dict[str, tuple[int, float]] = {}
-        # 多段问题应从第一段关系的结果继续展开，而不是选择最终答案类型。
-        bridge_hints = plan.relation_hints[:1]
-        for item in records:
+    ) -> tuple[list[str], str]:
+        """Select the next real graph frontier when both decision LLMs fail."""
+        relation_records = [
+            item
+            for item in records
+            if item.kind == RecordKind.EXPLICIT_RELATION
+        ]
+        matched: list[tuple[int, int, Record]] = []
+        for rank, item in enumerate(relation_records):
+            for hint_index, hint in enumerate(plan.relation_hints):
+                score = RecordReranker._relation_match_score(
+                    item.relation_type,
+                    [hint],
+                )
+                if score > 0:
+                    matched.append((hint_index, rank, item))
+
+        # 单阶段目标已在第一跳出现，不应为了兜底继续扩大邻域。
+        if len(plan.relation_hints) == 1 and matched:
+            return [], "single_relation_already_found"
+
+        if matched:
+            frontier_index = min(item[0] for item in matched)
+            # 命中的已是最后一个关系阶段时，现有记录已到达答案端。
+            if frontier_index >= len(plan.relation_hints) - 1:
+                return [], "final_relation_stage_already_found"
+            eligible = [
+                (rank, item)
+                for hint_index, rank, item in matched
+                if hint_index == frontier_index
+            ]
+            strategy = f"matched_relation_frontier_{frontier_index}"
+        else:
+            # 没有标准关系命中时，使用轻量粗排后的靠前关系作为下一跳前沿。
+            eligible = list(enumerate(relation_records))
+            strategy = "semantic_record_frontier"
+
+        scores: dict[str, tuple[int, int]] = {}
+        for rank, item in eligible:
             if item.kind != RecordKind.EXPLICIT_RELATION:
-                continue
-            relation_score = RecordReranker._relation_match_score(
-                item.relation_type,
-                bridge_hints,
-            )
-            if bridge_hints and relation_score <= 0:
                 continue
             for entity in (item.source, item.target):
                 if entity is None or entity.entity_id not in candidates:
@@ -486,12 +513,12 @@ class GraphSearchService:
                     for keyword in plan.keywords
                     if keyword and keyword in searchable
                 )
-                if keyword_score:
-                    scores[entity.entity_id] = max(
-                        scores.get(entity.entity_id, (0, 0.0)),
-                        (keyword_score, relation_score),
-                    )
-        return [
+                # keyword_score 控制类型贴合度，-rank 保留预筛选的语义顺序。
+                scores[entity.entity_id] = max(
+                    scores.get(entity.entity_id, (-1, -10**9)),
+                    (keyword_score, -rank),
+                )
+        selected = [
             entity_id
             for entity_id, _ in sorted(
                 scores.items(),
@@ -499,6 +526,7 @@ class GraphSearchService:
                 reverse=True,
             )[: Config.GRAPH_SECOND_HOP_MAX_ENTITIES]
         ]
+        return selected, strategy
 
     @staticmethod
     def _public_second_hop(
@@ -594,10 +622,12 @@ class GraphSearchService:
                     error,
                     exc_info=True,
                 )
-                fallback_ids = self._fallback_expansion_entity_ids(
-                    plan,
-                    decision_records,
-                    candidates,
+                fallback_ids, fallback_strategy = (
+                    self._fallback_expansion_entity_ids(
+                        plan,
+                        decision_records,
+                        candidates,
+                    )
                 )
                 if not fallback_ids:
                     result.update(
@@ -614,7 +644,10 @@ class GraphSearchService:
                 decision = ExpansionDecision(
                     sufficient=False,
                     expand_entity_ids=fallback_ids,
-                    reason="判断模型失败，按第一跳真实实体类型执行受约束兜底",
+                    reason=(
+                        "判断模型失败，按第一跳关系链前沿执行受约束兜底："
+                        f"{fallback_strategy}"
+                    ),
                 )
         selected_ids: list[str] = []
         for entity_id in decision.expand_entity_ids:
