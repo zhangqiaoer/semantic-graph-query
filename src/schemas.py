@@ -85,6 +85,14 @@ class RetrievalPlan(BaseModel):
         return self
 
 
+class ExpansionDecision(BaseModel):
+    """LLM decision after inspecting first-hop Records."""
+
+    sufficient: bool
+    expand_entity_ids: list[str] = Field(default_factory=list, max_length=10)
+    reason: str | None = None
+
+
 class EntityTypeDefinition(BaseModel):
     """真实 Neo4j 实体类型及其中文名称、别名和业务解释。"""
 

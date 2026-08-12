@@ -20,6 +20,14 @@ class PlannerLLM(Protocol):
         relation_definitions: str,
     ) -> str: ...
 
+    def decide_expansion(
+        self,
+        question: str,
+        records: list[dict],
+        candidate_entities: list[dict],
+        max_entities: int,
+    ) -> str: ...
+
 
 class OpenAIPlannerLLM:
     def __init__(
@@ -57,11 +65,11 @@ class OpenAIPlannerLLM:
 规则：
 1. entities 和 relations 必须保留用户原文，不标准化、不改写、不扩写。
 2. 不生成问题中没有出现的实体或关系，相同内容只输出一次。
-3. “因素、机理、特征、分类、类型、方法、措施、指标、后果、定义、模块”等泛化词通常是待查询类型，放入 keywords，不凭空补成具体实体。
+3. “因素、机理、特征、类型、方法、措施、指标、后果、定义、模块”等泛化词通常是待查询类型，放入 keywords，不凭空补成具体实体。
 4. 疑问词指向的未知答案不是实体；“哪些、什么、怎么、是否”等普通疑问词不是关键词。
 5. 关系可以连接一个已知实体和一个未知对象，不要求问题中同时出现两个实体。
 6. 关系参考只帮助识别语义，relations 仍输出用户原文，不替换成标准关系。
-7. 没有识别到实体时，entities 输出空数组，是否支持查询由后端判断。
+7. 没有识别到实体时，entities 输出空数组
 8. 只输出 entities、relations、keywords 三个字段，不增加其他字段。
 9. 只输出合法 JSON，不输出 Markdown、解释或思考过程。
 
@@ -73,6 +81,36 @@ class OpenAIPlannerLLM:
   "relations": ["关系"],
   "keywords": ["核心关键词"]
 }}"""
+        response = self.client.invoke(prompt)
+        content = response.content
+        if isinstance(content, str):
+            return content
+        return json.dumps(content, ensure_ascii=False)
+
+    def decide_expansion(
+        self,
+        question: str,
+        records: list[dict],
+        candidate_entities: list[dict],
+        max_entities: int,
+    ) -> str:
+        prompt = f"""你是图检索充分性判断器，不回答用户问题，也不生成 Cypher。
+
+判断第一跳记录是否足以直接回答用户问题。若不足，只能从候选实体中选择需要继续查询一跳邻域的 entity_id。
+
+规则：
+1. sufficient=true 表示现有记录已包含问题所需的直接事实，此时 expand_entity_ids 必须为空。
+2. sufficient=false 时，只选择能够承接问题剩余语义的中间实体，例如“试验测量的指标受什么影响”应选择第一跳中的被测指标。
+3. 只能复制候选实体中真实存在的 entity_id，不得创造、修改或选择其他 ID。
+4. 最多选择 {max_entities} 个；宁可少选，不要扩展明显无关实体。
+5. 只输出合法 JSON，不输出解释、Markdown 或思考过程。
+
+用户问题：{question}
+第一跳记录：{json.dumps(records, ensure_ascii=False)}
+可扩展候选实体：{json.dumps(candidate_entities, ensure_ascii=False)}
+
+输出格式：
+{{"sufficient": false, "expand_entity_ids": ["真实ID"], "reason": "简短原因"}}"""
         response = self.client.invoke(prompt)
         content = response.content
         if isinstance(content, str):

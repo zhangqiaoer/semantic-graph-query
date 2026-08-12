@@ -30,6 +30,7 @@ from src.retrieval_plan_validator import (
     validate_retrieval_plan,
 )
 from src.schemas import (
+    ExpansionDecision,
     Record,
     RecordKind,
     EntityCandidate,
@@ -365,6 +366,7 @@ class GraphSearchService:
     def _execute_plan(
         self,
         plan: RetrievalPlan,
+        question: str,
     ) -> tuple[list[Record], list[QueryExecution], dict[str, Any]]:
         executions: list[QueryExecution] = []
         records: list[Record] = []
@@ -386,7 +388,12 @@ class GraphSearchService:
                     )
                 )
 
-        expansion = self._expand_second_hop(plan, records, executions)
+        expansion = self._expand_second_hop(
+            question,
+            plan,
+            records,
+            executions,
+        )
 
         records = self.record_builder.deduplicate(records)
         if len(records) > Config.GRAPH_MAX_RECORDS:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
@@ -399,28 +406,56 @@ class GraphSearchService:
         return records, executions, expansion
 
     @staticmethod
-    def _entity_keyword_score(entity: Any, keywords: list[str]) -> int:
-        if entity is None or not entity.entity_id:
-            return 0
-        values = [
-            entity.name,
-            entity.entity_type,
-            str(entity.properties.get("classification_dimension", "")),
-            str(entity.properties.get("module", "")),
+    def _expansion_record_payload(records: list[Record]) -> list[dict[str, Any]]:
+        return [
+            {
+                "kind": item.kind.value,
+                "text": item.text,
+                "relation_type": item.relation_type,
+                "source_entity_id": item.source.entity_id if item.source else None,
+                "source_name": item.source.name if item.source else None,
+                "source_entity_type": item.source.entity_type if item.source else None,
+                "target_entity_id": item.target.entity_id if item.target else None,
+                "target_name": item.target.name if item.target else None,
+                "target_entity_type": item.target.entity_type if item.target else None,
+            }
+            for item in records
         ]
-        return sum(
-            1
-            for keyword in keywords
-            if keyword and any(keyword in value for value in values if value)
-        )
+
+    @staticmethod
+    def _first_hop_entities(
+        plan: RetrievalPlan,
+        records: list[Record],
+    ) -> dict[str, dict[str, Any]]:
+        anchor_ids = {entity.entity_id for entity in plan.entities}
+        entities: dict[str, dict[str, Any]] = {}
+        for item in records:
+            for entity in (item.source, item.target):
+                if (
+                    entity is None
+                    or not entity.entity_id
+                    or entity.entity_id in anchor_ids
+                ):
+                    continue
+                entities.setdefault(
+                    entity.entity_id,
+                    {
+                        "entity_id": entity.entity_id,
+                        "name": entity.name,
+                        "entity_type": entity.entity_type,
+                        "label": entity.label,
+                    },
+                )
+        return entities
 
     def _expand_second_hop(
         self,
+        question: str,
         plan: RetrievalPlan,
         records: list[Record],
         executions: list[QueryExecution],
     ) -> dict[str, Any]:
-        """Expand selected first-hop entities only when the target relation is absent."""
+        """Let the LLM assess first-hop sufficiency and select one-time expansion anchors."""
         result: dict[str, Any] = {
             "enabled": Config.GRAPH_SECOND_HOP_ENABLED,
             "triggered": False,
@@ -431,83 +466,91 @@ class GraphSearchService:
         if not Config.GRAPH_SECOND_HOP_ENABLED:
             result["reason"] = "disabled"
             return result
-        if not plan.relation_hints:
-            result["reason"] = "no_relation_hint"
+        candidates = self._first_hop_entities(plan, records)
+        if not candidates:
+            result["reason"] = "no_first_hop_entity_available"
             return result
-        if any(
-            RecordReranker._relation_match_score(
-                item.relation_type,
-                plan.relation_hints,
+
+        decision_model = self.planner.model_name
+        decision_fallback_used = False
+        record_payload = self._expansion_record_payload(records)
+        candidate_payload = list(candidates.values())
+        try:
+            raw_decision = self.planner.decide_expansion(
+                question,
+                record_payload,
+                candidate_payload,
+                Config.GRAPH_SECOND_HOP_MAX_ENTITIES,
             )
-            for item in records
-            if item.kind == RecordKind.EXPLICIT_RELATION
-        ):
-            result["reason"] = "target_relation_found_at_first_hop"
-            return result
-        if not plan.keywords:
-            result["reason"] = "no_target_type_keyword"
-            return result
-
-        anchor_ids = {entity.entity_id for entity in plan.entities}
-        candidates: dict[str, dict[str, Any]] = {}
-        for item in records:
-            if item.kind != RecordKind.EXPLICIT_RELATION:
-                continue
-            origin_ids = item.matched_entity_ids
-            if not origin_ids:
-                continue
-            for entity in (item.source, item.target):
-                if entity is None or entity.entity_id in anchor_ids:
-                    continue
-                keyword_score = self._entity_keyword_score(
-                    entity,
-                    plan.keywords,
+            decision = ExpansionDecision.model_validate_json(raw_decision)
+        except Exception as primary_error:
+            if self.backup_planner is None:
+                error = primary_error
+            else:
+                try:
+                    decision_model = self.backup_planner.model_name
+                    decision_fallback_used = True
+                    raw_decision = self.backup_planner.decide_expansion(
+                        question,
+                        record_payload,
+                        candidate_payload,
+                        Config.GRAPH_SECOND_HOP_MAX_ENTITIES,
+                    )
+                    decision = ExpansionDecision.model_validate_json(
+                        raw_decision
+                    )
+                    error = None
+                except Exception as backup_error:
+                    error = backup_error
+            if error is not None:
+                logger.warning(
+                    "二跳充分性判断失败，保留第一跳结果: %s",
+                    error,
+                    exc_info=True,
                 )
-                if keyword_score <= 0:
-                    continue
-                candidate = candidates.setdefault(
-                    entity.entity_id,
+                result.update(
                     {
-                        "entity": entity,
-                        "keyword_score": keyword_score,
-                        "origin_ids": set(),
-                    },
+                        "reason": "expansion_decision_failed",
+                        "error": {
+                            "type": type(error).__name__,
+                            "message": str(error),
+                        },
+                    }
                 )
-                candidate["keyword_score"] = max(
-                    candidate["keyword_score"],
-                    keyword_score,
-                )
-                candidate["origin_ids"].update(origin_ids)
-
-        selected = sorted(
-            candidates.values(),
-            key=lambda item: (
-                item["keyword_score"],
-                item["entity"].name,
-            ),
-            reverse=True,
-        )[: Config.GRAPH_SECOND_HOP_MAX_ENTITIES]
-        if not selected:
-            result["reason"] = "no_keyword_matched_intermediate_entity"
+                return result
+        selected_ids = []
+        for entity_id in decision.expand_entity_ids:
+            if entity_id in candidates and entity_id not in selected_ids:
+                selected_ids.append(entity_id)
+            if len(selected_ids) >= Config.GRAPH_SECOND_HOP_MAX_ENTITIES:
+                break
+        result["decision"] = decision.model_dump()
+        result["decision_model"] = decision_model
+        result["decision_fallback_used"] = decision_fallback_used
+        if decision.sufficient:
+            result["reason"] = "first_hop_sufficient"
+            return result
+        if not selected_ids:
+            result["reason"] = "llm_selected_no_valid_entity"
             return result
 
         second_hop_records: list[Record] = []
-        for candidate in selected:
-            entity = candidate["entity"]
-            origin_ids = sorted(candidate["origin_ids"])
-            for neighborhood in self.repository.get_neighborhood(entity.entity_id):
+        anchor_ids = [entity.entity_id for entity in plan.entities]
+        for entity_id in selected_ids:
+            entity = candidates[entity_id]
+            for neighborhood in self.repository.get_neighborhood(entity_id):
                 executions.append(neighborhood)
                 built = self.record_builder.build_relation_record(
                     neighborhood.records,
                     plan,
                 )
                 for item in built:
-                    item.matched_entity_ids = origin_ids
+                    item.matched_entity_ids = anchor_ids
                     item.metadata.update(
                         {
                             "expansion_depth": 2,
-                            "via_entity_id": entity.entity_id,
-                            "via_name": entity.name,
+                            "via_entity_id": entity_id,
+                            "via_name": entity["name"],
                         }
                     )
                 second_hop_records.extend(built)
@@ -516,16 +559,9 @@ class GraphSearchService:
         result.update(
             {
                 "triggered": True,
-                "reason": "target_relation_missing_at_first_hop",
+                "reason": "llm_requested_expansion",
                 "entities": [
-                    {
-                        "entity_id": item["entity"].entity_id,
-                        "name": item["entity"].name,
-                        "entity_type": item["entity"].entity_type,
-                        "keyword_score": item["keyword_score"],
-                        "origin_entity_ids": sorted(item["origin_ids"]),
-                    }
-                    for item in selected
+                    candidates[entity_id] for entity_id in selected_ids
                 ],
                 "record_count": len(second_hop_records),
             }
@@ -577,7 +613,10 @@ class GraphSearchService:
                 return result
 
             graph_started = time.perf_counter()
-            raw_records, executions, expansion = self._execute_plan(plan)
+            raw_records, executions, expansion = self._execute_plan(
+                plan,
+                question,
+            )
             details["second_hop_expansion"] = expansion
             details["graph_query_ms"] = round(
                 (time.perf_counter() - graph_started) * 1000, 2

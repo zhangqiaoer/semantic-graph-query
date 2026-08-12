@@ -101,6 +101,39 @@ class FakePlanner:
             ensure_ascii=False,
         )
 
+    def decide_expansion(
+        self,
+        question,
+        records,
+        candidate_entities,
+        max_entities,
+    ):
+        indicator = next(
+            (
+                item
+                for item in candidate_entities
+                if item["name"] == "抗剪强度"
+            ),
+            None,
+        )
+        if "三轴剪切试验" in question and indicator:
+            return json.dumps(
+                {
+                    "sufficient": False,
+                    "expand_entity_ids": [indicator["entity_id"]],
+                    "reason": "还需要查询被测指标受到的影响",
+                },
+                ensure_ascii=False,
+            )
+        return json.dumps(
+            {
+                "sufficient": True,
+                "expand_entity_ids": [],
+                "reason": "第一跳足够",
+            },
+            ensure_ascii=False,
+        )
+
 
 class FakeRepository:
     def get_entity(self, entity_id):
