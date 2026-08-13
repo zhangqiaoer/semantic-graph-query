@@ -40,6 +40,7 @@ from src.schemas import (
     RerankResult,
     SecondHopResult,
 )
+from src.utils import clean_records_for_llm
 
 
 logger = logging.getLogger(__name__)
@@ -409,23 +410,6 @@ class GraphSearchService:
         return records, executions, expansion
 
     @staticmethod
-    def _expansion_record_payload(records: list[Record]) -> list[dict[str, Any]]:
-        return [
-            {
-                "kind": item.kind.value,
-                "text": item.text,
-                "relation_type": item.relation_type,
-                "source_entity_id": item.source.entity_id if item.source else None,
-                "source_name": item.source.name if item.source else None,
-                "source_entity_type": item.source.entity_type if item.source else None,
-                "target_entity_id": item.target.entity_id if item.target else None,
-                "target_name": item.target.name if item.target else None,
-                "target_entity_type": item.target.entity_type if item.target else None,
-            }
-            for item in records
-        ]
-
-    @staticmethod
     def _first_hop_entities(
         plan: RetrievalPlan,
         records: list[Record],
@@ -586,7 +570,8 @@ class GraphSearchService:
 
         decision_model = self.planner.model_name
         decision_fallback_used = False
-        record_payload = self._expansion_record_payload(decision_records)
+        # 判断 Prompt 只接收清洗后的必要业务字段，完整 Record 仍留在后端。
+        record_payload = clean_records_for_llm(decision_records)
         candidate_payload = list(candidates.values())
         fallback_used = False
         try:

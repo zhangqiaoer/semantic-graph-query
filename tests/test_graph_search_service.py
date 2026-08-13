@@ -1,9 +1,11 @@
 import json
+import math
 
 from src.graph_repository import QueryExecution
 from src.graph_search_service import GraphSearchService
 from src.relation_resolver import RelationResolver
 from src.schemas import EntityCandidate
+from src.utils import clean_record_for_llm
 
 
 class FakeEmbedding:
@@ -349,3 +351,45 @@ def test_expansion_prefilter_limits_llm_input_without_deleting_records(monkeypat
     assert details == {"used": True, "input_count": 6, "output_count": 2}
     assert len(selected) == 2
     assert len(records) == 6
+
+
+def test_llm_record_cleaning_keeps_business_fields_and_removes_noise():
+    service = _service()
+    plan, _, _, _ = service._plan("三轴剪切试验测量的指标受什么影响")
+    execution = service.repository.get_neighborhood("方法-001")[1]
+    record = service.record_builder.build_relation_record(
+        execution.records,
+        plan,
+    )[0]
+    record.source.properties.update(
+        {
+            "entity_source": "测试资料",
+            "module": "勘查测试",
+            "classification_dimension": "试验类型",
+            "parent_category": "室内试验",
+            "project_key": "should-not-enter-prompt",
+        }
+    )
+    record.relation["properties"] = {
+        "evidence_count": 1,
+        "evidence_records": [
+            {"reviewer": math.nan, "material_name": "测试资料"}
+        ],
+        "source_file": "should-not-enter-prompt",
+    }
+
+    cleaned = clean_record_for_llm(record)
+
+    assert cleaned["text"] == record.text
+    assert cleaned["source"]["properties"] == {
+        "entity_source": "测试资料",
+        "module": "勘查测试",
+        "classification_dimension": "试验类型",
+        "parent_category": "室内试验",
+    }
+    assert cleaned["relation"]["properties"] == {
+        "evidence_count": 1,
+        "evidence_records": [{"material_name": "测试资料"}],
+    }
+    assert "project_key" not in str(cleaned)
+    assert "source_file" not in str(cleaned)
