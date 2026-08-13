@@ -1,6 +1,6 @@
 {
   "entity_types": [
-    {"label": "Hazard", "name_zh": "地质灾害类型", "aliases": ["灾害", "灾种", "灾害类型"], "description": "滑坡、崩塌、泥石流等灾害概念及其分类"},
+    {"label": "Hazard", "name_zh": "斜坡地质灾害类型", "aliases": ["灾害", "灾种", "灾害类型", "斜坡灾害类型"], "description": "滑坡、崩塌、泥石流等斜坡地质灾害概念及其分类"},
     {"label": "HazardStructure", "name_zh": "灾害体结构与部位", "aliases": ["结构", "部位", "结构部位"], "description": "灾害体的组成、边界、裂缝和结构部位"},
     {"label": "EarthMaterial", "name_zh": "岩土体类型", "aliases": ["岩土体", "岩性", "土体", "岩体"], "description": "岩石、土体、堆积物及其工程地质材料类型"},
     {"label": "GeoEnvironment", "name_zh": "孕灾地质环境条件", "aliases": ["地质环境", "环境条件", "地下水", "地形地貌"], "description": "地形、地貌、地层、构造、水文地质等孕灾环境条件"},
@@ -15,11 +15,9 @@
     {"label": "AssessmentIndicator", "name_zh": "评价指标", "aliases": ["指标", "评价指标", "计算指标"], "description": "评价过程中使用的指标、指数和参数"},
     {"label": "ExposedElement", "name_zh": "承灾体", "aliases": ["承灾体", "受威胁对象", "人口", "房屋", "资产"], "description": "可能受到灾害影响的人口、房屋、道路和资产等对象"},
     {"label": "DisasterConsequence", "name_zh": "灾害后果", "aliases": ["后果", "损失", "影响结果", "次生灾害"], "description": "灾害可能造成的人员、财产、工程和环境后果"},
-    {"label": "WeatherRiskWarning", "name_zh": "气象风险预警", "aliases": ["气象预警", "风险预警", "预警等级"], "description": "结合降雨和易发性进行的地质灾害气象风险预警"},
     {"label": "MitigationMeasure", "name_zh": "防治措施", "aliases": ["措施", "治理措施", "防治工程", "应急措施"], "description": "排水、支挡、锚固、避让和管理等防治措施"},
     {"label": "DefenseResponse", "name_zh": "防御响应与管理", "aliases": ["防御响应", "应急响应", "管理措施"], "description": "预警响应、应急处置和防御管理流程"},
     {"label": "TypicalCase", "name_zh": "典型案例", "aliases": ["案例", "实例", "历史事件"], "description": "用于说明地质灾害知识的典型案例或事件实例"},
-    {"label": "Module", "name_zh": "知识模块", "aliases": ["模块", "知识领域"], "description": "组织地质灾害知识体系的一级模块"},
-    {"label": "Category", "name_zh": "分类节点", "aliases": ["类别", "分类", "上位类别"], "description": "用于组织概念层级的分类节点"}
+    {"label": "Category", "name_zh": "归属类别", "aliases": ["类别", "分类", "上位类别", "归属类别"], "description": "用于表示概念的上位概念或归属类别"}
   ]
 }
