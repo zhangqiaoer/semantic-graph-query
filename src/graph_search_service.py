@@ -99,7 +99,9 @@ class GraphSearchService:
     ) -> tuple[RetrievalPlan, list, list[float], dict[str, Any]]:
         timings: dict[str, Any] = {}
         entity_type_text = self.entity_type_resolver.prompt_text()
-        relation_text = self.relation_resolver.prompt_text()#抽出关系，及其常见表达
+        relation_text = self.relation_resolver.prompt_text(
+            self.entity_type_resolver.definitions
+        )#关系提示同时包含别名、方向和两端实体类型
         planner_started = time.perf_counter()
         fallback_used = False
         model_name = self.planner.model_name

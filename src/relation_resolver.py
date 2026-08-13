@@ -93,14 +93,28 @@ class RelationResolver:
             matched_length += len(part)
         return matched_length
 
-    def prompt_text(self) -> str:
+    def prompt_text(self, entity_type_definitions: list | None = None) -> str:
+        """Render names, aliases, direction and allowed endpoint business types."""
+        type_names = {
+            item.label: item.name_zh
+            for item in (entity_type_definitions or [])
+        }
         items: list[str] = []
         for definition in self.definitions:
             aliases = "、".join(definition.aliases)
+            alias_text = f"；别名：{aliases}" if aliases else ""
+            source_text = "、".join(
+                f"{label}（{type_names.get(label, label)}）"
+                for label in definition.source_labels
+            ) or "未限定"
+            target_text = "、".join(
+                f"{label}（{type_names.get(label, label)}）"
+                for label in definition.target_labels
+            ) or "未限定"
             items.append(
-                f"{definition.canonical_relation}（{aliases}）"
-                if aliases
-                else definition.canonical_relation
+                f"关系：{definition.canonical_relation}{alias_text}；"
+                f"方向：起点 {source_text} → 终点 {target_text}；"
+                f"说明：{definition.description}"
             )
         return "；".join(items)
 

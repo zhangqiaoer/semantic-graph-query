@@ -60,7 +60,7 @@ class OpenAIPlannerLLM:
 - keywords：表示待查询对象类型、范围或目标的核心词。
 
 实体类型参考：{entity_type_definitions}
-真实关系及常见表达参考：{relation_definitions}
+真实关系、常见表达及关系两端允许的实体类型参考：{relation_definitions}
 
 规则：
 1. entities 和 relations 必须保留用户原文，不标准化、不改写、不扩写。
@@ -68,10 +68,11 @@ class OpenAIPlannerLLM:
 3. “因素、机理、特征、类型、方法、措施、指标、后果、定义、模块”等泛化词通常是待查询类型，放入 keywords，不凭空补成具体实体。
 4. 疑问词指向的未知答案不是实体；“哪些、什么、怎么、是否”等普通疑问词不是关键词。
 5. 关系可以连接一个已知实体和一个未知对象，不要求问题中同时出现两个实体。
-6. 关系参考只帮助识别语义，relations 仍输出用户原文，不替换成标准关系。
-7. 没有识别到实体时，entities 输出空数组
-8. 只输出 entities、relations、keywords 三个字段，不增加其他字段。
-9. 只输出合法 JSON，不输出 Markdown、解释或思考过程。
+6. 关系提示中的“起点 → 终点”是关系方向和类型约束，用于判断关系两端的实体类型；不要把起点类型、终点类型或关系别名额外输出为实体。
+7. 关系参考只帮助识别语义，relations 仍输出用户原文，不替换成标准关系。
+8. 没有识别到实体时，entities 输出空数组。
+9. 只输出 entities、relations、keywords 三个字段，不增加其他字段。
+10. 只输出合法 JSON，不输出 Markdown、解释或思考过程。
 
 用户问题：{question}
 
@@ -96,7 +97,42 @@ class OpenAIPlannerLLM:
     ) -> str:
         prompt = f"""你是图检索充分性判断器，不回答用户问题，也不生成 Cypher。
 
-判断第一跳记录是否足以直接回答用户问题。若不足，只能从候选实体中选择需要继续查询一跳邻域的 entity_id。
+判断当前查图记录是否足以直接回答用户问题。若不足，只能从候选实体中选择需要继续查询一跳邻域的 entity_id。
+
+每条记录可能包含：
+- kind：node 或 explicit_relation 记录类型：单实体或者关系
+- text：单实体概念或三元组；
+- source：当前实体或关系起点；
+- relation_type：真实关系类型；
+- relation：关系属性和来源信息；
+- target：关系终点；
+- direction：关系方向；
+
+理解优先级：
+
+1. text；
+2. source、relation_type、target、direction；
+3. source 和 target 的实体属性；
+
+source 和 target 可能包含：
+# 二、实体字段
+- entity_id：实体编号；
+- name：标准名称；
+- label：英文类型标签；
+- entity_type：中文业务类型；
+- definition：定义；
+-properties:相关属性包含
+    - entity_source：实体来源。 
+    - module：所属模块；
+    - classification_dimension：分类维度；
+    - parent_category：上位概念或归属类别；
+
+# 三、关系字段
+relation
+- type：关系类型名称
+-properties:相关属性包含
+    - evidence_count 是关系来源记录数量
+    - evidence_records 关系溯源
 
 规则：
 1. sufficient=true 表示现有记录已包含问题所需的直接事实，此时 expand_entity_ids 必须为空。
@@ -106,11 +142,12 @@ class OpenAIPlannerLLM:
 5. 只输出合法 JSON，不输出解释、Markdown 或思考过程。
 
 用户问题：{question}
-第一跳记录：{json.dumps(records, ensure_ascii=False)}
+查图记录：{json.dumps(records, ensure_ascii=False)}
 可扩展候选实体：{json.dumps(candidate_entities, ensure_ascii=False)}
 
 输出格式：
 {{"sufficient": false, "expand_entity_ids": ["真实ID"], "reason": "简短原因"}}"""
+
         response = self.client.invoke(prompt)
         content = response.content
         if isinstance(content, str):
