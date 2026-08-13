@@ -104,12 +104,14 @@ class RelationResolver:
             aliases = "、".join(definition.aliases)
             alias_text = f"；别名：{aliases}" if aliases else ""
             source_text = "、".join(
-                f"{label}（{type_names.get(label, label)}）"
+                type_names[label]
                 for label in definition.source_labels
+                if label in type_names
             ) or "未限定"
             target_text = "、".join(
-                f"{label}（{type_names.get(label, label)}）"
+                type_names[label]
                 for label in definition.target_labels
+                if label in type_names
             ) or "未限定"
             items.append(
                 f"关系：{definition.canonical_relation}{alias_text}；"
