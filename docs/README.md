@@ -120,6 +120,13 @@ LLM 只负责抽取，不生成 Cypher，也不决定请求是否受支持。
 - `entity_type_definitions.json` 中的实体类型提示；
 - `relation_definitions.json` 中的真实关系及别名提示。
 
+`entity_type_definitions.json` 当前只保留两个字段：
+
+- `label`：Neo4j 内部 Label，仅用于实体链接、关系类型映射和图查询；
+- `name_zh`：中文实体类型，仅展示给 LLM 作为语义提示。
+
+实体类型配置不再包含 `aliases` 或 `description`。实体类型别名和业务解释不在该文件中维护。
+
 LLM 只输出三个字段：
 
 ```json
@@ -682,13 +689,13 @@ log/graph_search/YYYY-MM-DD/HHMMSS_microseconds_request-id.json
 服务器目录：
 
 ```bash
-cd /home/zhangyuan/mywork/projects/semantic-graph-query
+cd /home/zhangyuan/mywork/projects/loop-graph-query
 ```
 
 首次或依赖变化时建议在 tmux 中构建：
 
 ```bash
-tmux new -s semantic-graph-query
+tmux new -s loop-graph-query
 docker compose build app
 ```
 

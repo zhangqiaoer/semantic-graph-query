@@ -94,12 +94,10 @@ class ExpansionDecision(BaseModel):
 
 
 class EntityTypeDefinition(BaseModel):
-    """真实 Neo4j 实体类型及其中文名称、别名和业务解释。"""
+    """真实 Neo4j 实体类型及其中文名称。"""
 
     label: str
     name_zh: str
-    aliases: list[str] = Field(default_factory=list)
-    description: str
 
 
 class RelationDefinition(BaseModel):

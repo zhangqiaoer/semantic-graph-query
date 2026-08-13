@@ -42,7 +42,7 @@
 ## 项目结构
 
 ```text
-semantic-graph-query/
+loop-graph-query/
 ├── data/input/
 │   ├── entity_dict.jsonl
 │   └── relation_definitions.json
@@ -99,6 +99,16 @@ semantic-graph-query/
 
 ## 配置
 
+本项目目录为 `/home/zhangyuan/mywork/projects/loop-graph-query`，服务端口为 `8023`。
+
+实体类型配置 `data/input/entity_type_definitions.json` 只维护两个字段：
+
+- `label`：Neo4j 中真实的英文标签；
+- `name_zh`：提供给实体抽取模型使用的中文业务类型。
+
+实体类型文件不维护 `aliases` 或 `description`；关系别名和关系说明仍由
+`data/input/relation_definitions.json` 管理。
+
 ```bash
 cp .env.example .env
 ```
@@ -138,7 +148,7 @@ uv run uvicorn src.api_server:app --host 0.0.0.0 --port 8023
 
 ```bash
 tmux new -s semantic-graph-build
-cd /home/zhangyuan/mywork/projects/semantic-graph-query
+ cd /home/zhangyuan/mywork/projects/loop-graph-query
 docker compose build
 ```
 
