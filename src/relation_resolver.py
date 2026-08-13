@@ -99,6 +99,8 @@ class RelationResolver:
             item.label: item.name_zh
             for item in (entity_type_definitions or [])
         }
+        # Module 是结构节点，导出数据没有 entity_type，但关系提示仍需中文名称。
+        type_names.setdefault("Module", "知识模块")
         items: list[str] = []
         for definition in self.definitions:
             aliases = "、".join(definition.aliases)
