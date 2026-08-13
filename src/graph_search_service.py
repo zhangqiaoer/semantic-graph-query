@@ -1,4 +1,4 @@
-"""Entity-anchored graph retrieval, Evidence construction and reranking."""
+"""Entity-anchored graph retrieval, Record construction and reranking."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ from threading import RLock
 from typing import Any
 
 from src.config import Config
+from src.entity_type_resolver import EntityTypeResolver
 from src.entity_retriever import (
     EmbeddingClient,
     EntityRetriever,
     create_entity_retriever,
 )
-from src.evidence_reranker import EvidenceReranker
-from src.evidence_agent import EvidenceAgent
-from src.graph_evidence_builder import GraphEvidenceBuilder
+from src.record_reranker import RecordReranker
+from src.graph_record_builder import GraphRecordBuilder
 from src.graph_repository import GraphRepository, QueryExecution, fixed_query_summary
 from src.llm_client import (
     PlannerLLM,
@@ -30,14 +30,17 @@ from src.retrieval_plan_validator import (
     validate_retrieval_plan,
 )
 from src.schemas import (
-    Evidence,
-    EvidenceKind,
+    ExpansionDecision,
+    Record,
+    RecordKind,
     EntityCandidate,
     GraphSearchResult,
     RetrievalPlan,
     RetrievalPlanResult,
     RerankResult,
+    SecondHopResult,
 )
+from src.utils import clean_records_for_llm
 
 
 logger = logging.getLogger(__name__)
@@ -49,6 +52,7 @@ class GraphSearchService:
         *,
         embedding: EmbeddingClient | None = None,
         entity_retriever: EntityRetriever | None = None,
+        entity_type_resolver: EntityTypeResolver | None = None,
         relation_resolver: RelationResolver | None = None,
         planner: PlannerLLM | None = None,
         backup_planner: PlannerLLM | None = None,
@@ -62,6 +66,9 @@ class GraphSearchService:
         self.entity_retriever = entity_retriever or create_entity_retriever(
             self.embedding
         )#实例化加载实体向量库
+        self.entity_type_resolver = entity_type_resolver or EntityTypeResolver(
+            Config.ENTITY_TYPE_DEFINITIONS_PATH
+        )
         self.relation_resolver = relation_resolver or RelationResolver(
             Config.RELATION_DEFINITIONS_PATH
         )#实例化加载文件中的关系记录，映射到规定的关系shcema
@@ -72,9 +79,8 @@ class GraphSearchService:
             else create_backup_planner()
         )
         self.repository = repository or GraphRepository()#实例化加载图数据库
-        self.evidence_builder = GraphEvidenceBuilder()#创建evidence对象
-        self.reranker = EvidenceReranker(self.embedding)#实例化证据重排序，用的跟前面一样的embedding模型
-        self.evidence_agent = EvidenceAgent()
+        self.record_builder = GraphRecordBuilder()#创建record对象
+        self.reranker = RecordReranker(self.embedding)#实例化记录重排序，用的跟前面一样的embedding模型
         self.result_logger = result_logger or SearchResultLogger()#实例化日志对象
 
     @staticmethod
@@ -92,12 +98,19 @@ class GraphSearchService:
         question: str,
     ) -> tuple[RetrievalPlan, list, list[float], dict[str, Any]]:
         timings: dict[str, Any] = {}
-        relation_text = self.relation_resolver.prompt_text()#抽出关系，及其常见表达
+        entity_type_text = self.entity_type_resolver.prompt_text()
+        relation_text = self.relation_resolver.prompt_text(
+            self.entity_type_resolver.definitions
+        )#关系提示同时包含别名、方向和两端实体类型
         planner_started = time.perf_counter()
         fallback_used = False
         model_name = self.planner.model_name
         try:
-            raw = self.planner.extract_semantics(question, relation_text)#调用llm 进行用户问题的实体 关系 抽取
+            raw = self.planner.extract_semantics(
+                question,
+                entity_type_text,
+                relation_text,
+            )#调用llm 进行用户问题的实体 关系 抽取
             extraction = parse_semantic_extraction(raw)#将原始回答转为SemanticExtraction格式
         except Exception as primary_error:#备用模型兜底
             if self.backup_planner is None:
@@ -109,17 +122,20 @@ class GraphSearchService:
             )
             fallback_used = True
             model_name = self.backup_planner.model_name
-            raw = self.backup_planner.extract_semantics(question, relation_text)
+            raw = self.backup_planner.extract_semantics(
+                question,
+                entity_type_text,
+                relation_text,
+            )
             extraction = parse_semantic_extraction(raw)
         timings["planner_ms"] = round(
             (time.perf_counter() - planner_started) * 1000, 2
         )
 
-        if not extraction.supported or not extraction.entities:#提取的结果中没有实体
+        if not extraction.entities:#提取结果中没有实体时，由后端判定不支持
             return (
                 unsupported_plan(
-                    extraction.reason
-                    or "未能从当前知识图谱中识别出可靠的查询实体"
+                    "未能从当前知识图谱中识别出可靠的查询实体"
                 ),
                 [],
                 [],
@@ -259,29 +275,24 @@ class GraphSearchService:
 
     def _fallback_rerank(
         self,
-        evidence: list[Evidence],
+        records: list[Record],
     ) -> RerankResult:
         ranked = sorted(
-            evidence,
-            key=lambda item: item.kind == EvidenceKind.NODE,
+            records,
+            key=lambda item: item.final_score,
             reverse=True,
         )
         original_count = len(ranked)
-        truncated = original_count > Config.EVIDENCE_RERANK_THRESHOLD
+        truncated = original_count > Config.RECORD_RERANK_THRESHOLD
         if truncated:
-            selected = ranked[: Config.EVIDENCE_RETURN_TOP_K]
-            selected_ids = {item.evidence_id for item in selected}
-            selected.extend(
-                item
-                for item in ranked
-                if item.kind == EvidenceKind.NODE
-                and item.evidence_id not in selected_ids
+            ranked = RecordReranker._preserve_nodes_with_limit(
+                ranked,
+                Config.RECORD_RETURN_TOP_K,
             )
-            ranked = selected
         return RerankResult(
-            evidence=ranked,
-            original_evidence_count=original_count,
-            returned_evidence_count=len(ranked),
+            records=ranked,
+            original_record_count=original_count,
+            returned_record_count=len(ranked),
             rerank_used=False,
             truncated=truncated,
         )
@@ -306,14 +317,14 @@ class GraphSearchService:
 
     @staticmethod
     def _reranking_log(
-        raw_evidence: list[Evidence],
+        raw_records: list[Record],
         reranked: RerankResult,
         details: dict[str, Any],
         plan: RetrievalPlan,
     ) -> dict[str, Any]:
         returned_ids = {
-            item.evidence_id: rank
-            for rank, item in enumerate(reranked.evidence, start=1)
+            item.record_id: rank
+            for rank, item in enumerate(reranked.records, start=1)
         }
         entity_scores = {
             entity.entity_id: entity.score for entity in plan.entities
@@ -322,12 +333,12 @@ class GraphSearchService:
             "used": reranked.rerank_used,
             "error": details.get("rerank_error"),
             "reranker": details.get("reranker", {}),
-            "original_evidence_count": reranked.original_evidence_count,
-            "returned_evidence_count": reranked.returned_evidence_count,
+            "original_record_count": reranked.original_record_count,
+            "returned_record_count": reranked.returned_record_count,
             "truncated": reranked.truncated,
-            "all_scored_evidence": [
+            "all_scored_records": [
                 {
-                    "evidence_id": item.evidence_id,
+                    "record_id": item.record_id,
                     "kind": item.kind,
                     "text": item.text,
                     "semantic_score": item.semantic_score,
@@ -340,55 +351,345 @@ class GraphSearchService:
                     ),
                     "final_score": item.final_score,
                     "rerank_reasons": item.rerank_reasons,
-                    "returned": item.evidence_id in returned_ids,
-                    "returned_rank": returned_ids.get(item.evidence_id),
+                    "returned": item.record_id in returned_ids,
+                    "returned_rank": returned_ids.get(item.record_id),
                 }
-                for item in raw_evidence
+                for item in raw_records
             ],
             "returned_order": [
                 {
                     "rank": rank,
-                    "evidence_id": item.evidence_id,
+                    "record_id": item.record_id,
                     "kind": item.kind,
                     "final_score": item.final_score,
                 }
-                for rank, item in enumerate(reranked.evidence, start=1)
+                for rank, item in enumerate(reranked.records, start=1)
             ],
         }
 
     def _execute_plan(
         self,
         plan: RetrievalPlan,
-    ) -> tuple[list[Evidence], list[QueryExecution]]:
+        question: str,
+        question_embedding: list[float],
+    ) -> tuple[list[Record], list[QueryExecution], dict[str, Any]]:
         executions: list[QueryExecution] = []
-        evidence: list[Evidence] = []
+        records: list[Record] = []
         for entity in plan.entities:#1 个图锚点
             node_execution = self.repository.get_entity(entity.entity_id)
             executions.append(node_execution)
-            evidence.extend(
-                self.evidence_builder.build_node_evidence(
+            records.extend(
+                self.record_builder.build_node_record(
                     node_execution.records,
                     plan,
                 )
             )
             for neighborhood in self.repository.get_neighborhood(entity.entity_id):
                 executions.append(neighborhood)
-                evidence.extend(
-                    self.evidence_builder.build_relation_evidence(
+                records.extend(
+                    self.record_builder.build_relation_record(
                         neighborhood.records,
                         plan,
                     )
                 )
 
-        evidence = self.evidence_builder.deduplicate(evidence)
-        if len(evidence) > Config.GRAPH_MAX_EVIDENCE:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
-            nodes = [item for item in evidence if item.kind == EvidenceKind.NODE]
-            node_ids = {item.evidence_id for item in nodes}
+        expansion = self._expand_second_hop(
+            question,
+            plan,
+            records,
+            executions,
+            question_embedding,
+        )
+
+        records = self.record_builder.deduplicate(records)
+        if len(records) > Config.GRAPH_MAX_RECORDS:#会分别查询节点属性和一跳邻域，不执行所有实体的两两路径 3～5 个实体 或一个实体链接到多个歧义节点
+            nodes = [item for item in records if item.kind == RecordKind.NODE]
+            node_ids = {item.record_id for item in nodes}
             remaining = [
-                item for item in evidence if item.evidence_id not in node_ids
+                item for item in records if item.record_id not in node_ids
             ]
-            evidence = (nodes + remaining)[: Config.GRAPH_MAX_EVIDENCE]
-        return evidence, executions
+            records = (nodes + remaining)[: Config.GRAPH_MAX_RECORDS]
+        return records, executions, expansion
+
+    @staticmethod
+    def _first_hop_entities(
+        plan: RetrievalPlan,
+        records: list[Record],
+    ) -> dict[str, dict[str, Any]]:
+        anchor_ids = {entity.entity_id for entity in plan.entities}
+        entities: dict[str, dict[str, Any]] = {}
+        for item in records:
+            for entity in (item.source, item.target):
+                if (
+                    entity is None
+                    or not entity.entity_id
+                    or entity.entity_id in anchor_ids
+                ):
+                    continue
+                entities.setdefault(
+                    entity.entity_id,
+                    {
+                        "entity_id": entity.entity_id,
+                        "name": entity.name,
+                        "entity_type": entity.entity_type,
+                        "label": entity.label,
+                    },
+                )
+        return entities
+
+    @staticmethod
+    def _fallback_expansion_entity_ids(
+        plan: RetrievalPlan,
+        records: list[Record],
+        candidates: dict[str, dict[str, Any]],
+    ) -> tuple[list[str], str]:
+        """Select the next real graph frontier when both decision LLMs fail."""
+        relation_records = [
+            item
+            for item in records
+            if item.kind == RecordKind.EXPLICIT_RELATION
+        ]
+        matched: list[tuple[int, int, Record]] = []
+        for rank, item in enumerate(relation_records):
+            for hint_index, hint in enumerate(plan.relation_hints):
+                score = RecordReranker._relation_match_score(
+                    item.relation_type,
+                    [hint],
+                )
+                if score > 0:
+                    matched.append((hint_index, rank, item))
+
+        # 单阶段目标已在第一跳出现，不应为了兜底继续扩大邻域。
+        if len(plan.relation_hints) == 1 and matched:
+            return [], "single_relation_already_found"
+
+        if matched:
+            frontier_index = min(item[0] for item in matched)
+            # 命中的已是最后一个关系阶段时，现有记录已到达答案端。
+            if frontier_index >= len(plan.relation_hints) - 1:
+                return [], "final_relation_stage_already_found"
+            eligible = [
+                (rank, item)
+                for hint_index, rank, item in matched
+                if hint_index == frontier_index
+            ]
+            strategy = f"matched_relation_frontier_{frontier_index}"
+        else:
+            # 没有标准关系命中时，使用轻量粗排后的靠前关系作为下一跳前沿。
+            eligible = list(enumerate(relation_records))
+            strategy = "semantic_record_frontier"
+
+        scores: dict[str, tuple[int, int]] = {}
+        for rank, item in eligible:
+            if item.kind != RecordKind.EXPLICIT_RELATION:
+                continue
+            for entity in (item.source, item.target):
+                if entity is None or entity.entity_id not in candidates:
+                    continue
+                searchable = " ".join(
+                    [
+                        entity.name,
+                        entity.entity_type,
+                        str(entity.properties.get("classification_dimension", "")),
+                        str(entity.properties.get("module", "")),
+                    ]
+                )
+                keyword_score = sum(
+                    1
+                    for keyword in plan.keywords
+                    if keyword and keyword in searchable
+                )
+                # keyword_score 控制类型贴合度，-rank 保留预筛选的语义顺序。
+                scores[entity.entity_id] = max(
+                    scores.get(entity.entity_id, (-1, -10**9)),
+                    (keyword_score, -rank),
+                )
+        selected = [
+            entity_id
+            for entity_id, _ in sorted(
+                scores.items(),
+                key=lambda item: item[1],
+                reverse=True,
+            )[: Config.GRAPH_SECOND_HOP_MAX_ENTITIES]
+        ]
+        return selected, strategy
+
+    @staticmethod
+    def _public_second_hop(
+        expansion: dict[str, Any],
+        returned_records: list[Record],
+    ) -> SecondHopResult | None:
+        """Expose generated second-hop facts without returning internal errors or prompts."""
+        if not expansion.get("triggered"):
+            return None
+        second_hop_records = [
+            item
+            for item in returned_records
+            if item.metadata.get("expansion_depth") == 2
+        ]
+        return SecondHopResult(
+            triggered=True,
+            reason=str(expansion.get("reason") or "second_hop_expanded"),
+            expanded_entities=expansion.get("entities") or [],
+            generated_record_count=int(expansion.get("record_count") or 0),
+            returned_record_count=len(second_hop_records),
+            fallback_used=bool(expansion.get("fallback_used")),
+            decision=expansion.get("decision"),
+            records=second_hop_records,
+        )
+
+    def _expand_second_hop(
+        self,
+        question: str,
+        plan: RetrievalPlan,
+        records: list[Record],
+        executions: list[QueryExecution],
+        question_embedding: list[float],
+    ) -> dict[str, Any]:
+        """Let the LLM assess first-hop sufficiency and select one-time expansion anchors."""
+        result: dict[str, Any] = {
+            "enabled": Config.GRAPH_SECOND_HOP_ENABLED,
+            "triggered": False,
+            "reason": None,
+            "entities": [],
+            "record_count": 0,
+        }
+        if not Config.GRAPH_SECOND_HOP_ENABLED:
+            result["reason"] = "disabled"
+            return result
+        # 只精简 LLM 的判断上下文；完整第一跳 Records 继续保留到最终重排。
+        decision_records, prefilter = self.reranker.prefilter_for_expansion(
+            question,
+            records,
+            plan,
+            question_embedding,
+        )
+        result["prefilter"] = prefilter
+        candidates = self._first_hop_entities(plan, decision_records)
+        if not candidates:
+            result["reason"] = "no_first_hop_entity_available"
+            return result
+
+        decision_model = self.planner.model_name
+        decision_fallback_used = False
+        # 判断 Prompt 只接收清洗后的必要业务字段，完整 Record 仍留在后端。
+        record_payload = clean_records_for_llm(decision_records)
+        candidate_payload = list(candidates.values())
+        fallback_used = False
+        try:
+            raw_decision = self.planner.decide_expansion(
+                question,
+                record_payload,
+                candidate_payload,
+                Config.GRAPH_SECOND_HOP_MAX_ENTITIES,
+            )
+            decision = ExpansionDecision.model_validate_json(raw_decision)
+        except Exception as primary_error:
+            if self.backup_planner is None:
+                error = primary_error
+            else:
+                try:
+                    decision_model = self.backup_planner.model_name
+                    decision_fallback_used = True
+                    raw_decision = self.backup_planner.decide_expansion(
+                        question,
+                        record_payload,
+                        candidate_payload,
+                        Config.GRAPH_SECOND_HOP_MAX_ENTITIES,
+                    )
+                    decision = ExpansionDecision.model_validate_json(
+                        raw_decision
+                    )
+                    error = None
+                except Exception as backup_error:
+                    error = backup_error
+            if error is not None:
+                logger.warning(
+                    "二跳充分性判断失败，尝试受约束本地兜底: %s",
+                    error,
+                    exc_info=True,
+                )
+                fallback_ids, fallback_strategy = (
+                    self._fallback_expansion_entity_ids(
+                        plan,
+                        decision_records,
+                        candidates,
+                    )
+                )
+                if not fallback_ids:
+                    result.update(
+                        {
+                            "reason": "expansion_decision_failed",
+                            "error": {
+                                "type": type(error).__name__,
+                                "message": str(error),
+                            },
+                        }
+                    )
+                    return result
+                fallback_used = True
+                decision = ExpansionDecision(
+                    sufficient=False,
+                    expand_entity_ids=fallback_ids,
+                    reason=(
+                        "判断模型失败，按第一跳关系链前沿执行受约束兜底："
+                        f"{fallback_strategy}"
+                    ),
+                )
+        selected_ids: list[str] = []
+        for entity_id in decision.expand_entity_ids:
+            if entity_id in candidates and entity_id not in selected_ids:
+                selected_ids.append(entity_id)
+            if len(selected_ids) >= Config.GRAPH_SECOND_HOP_MAX_ENTITIES:
+                break
+        result["decision"] = decision.model_dump()
+        result["decision_model"] = decision_model
+        result["decision_fallback_used"] = decision_fallback_used
+        result["fallback_used"] = fallback_used
+        if decision.sufficient:
+            result["reason"] = "first_hop_sufficient"
+            return result
+        if not selected_ids:
+            result["reason"] = "llm_selected_no_valid_entity"
+            return result
+
+        second_hop_records: list[Record] = []
+        anchor_ids = [entity.entity_id for entity in plan.entities]
+        for entity_id in selected_ids:
+            entity = candidates[entity_id]
+            for neighborhood in self.repository.get_neighborhood(entity_id):
+                executions.append(neighborhood)
+                built = self.record_builder.build_relation_record(
+                    neighborhood.records,
+                    plan,
+                )
+                for item in built:
+                    item.matched_entity_ids = anchor_ids
+                    item.metadata.update(
+                        {
+                            "expansion_depth": 2,
+                            "via_entity_id": entity_id,
+                            "via_name": entity["name"],
+                        }
+                    )
+                second_hop_records.extend(built)
+
+        records.extend(second_hop_records)
+        result.update(
+            {
+                "triggered": True,
+                "reason": (
+                    "local_fallback_requested_expansion"
+                    if fallback_used
+                    else "llm_requested_expansion"
+                ),
+                "entities": [
+                    candidates[entity_id] for entity_id in selected_ids
+                ],
+                "record_count": len(second_hop_records),
+            }
+        )
+        return result
 
     def search(self, question: str, request_id: str) -> GraphSearchResult:
         started = time.perf_counter()
@@ -396,7 +697,7 @@ class GraphSearchService:
         candidates = []
         details: dict[str, Any] = {}
         executions: list[QueryExecution] = []
-        raw_evidence: list[Evidence] = []
+        raw_records: list[Record] = []
         try:
             plan, candidates, query_embedding, details = self._plan(question)
             if not plan.supported:
@@ -407,9 +708,9 @@ class GraphSearchService:
                     supported=False,
                     reason=plan.reason,
                     retrieval_plan=plan,
-                    evidence=[],
-                    original_evidence_count=0,
-                    returned_evidence_count=0,
+                    records=[],
+                    original_record_count=0,
+                    returned_record_count=0,
                     rerank_used=False,
                     truncated=False,
                     duration_ms=duration_ms,
@@ -435,7 +736,12 @@ class GraphSearchService:
                 return result
 
             graph_started = time.perf_counter()
-            raw_evidence, executions = self._execute_plan(plan)
+            raw_records, executions, expansion = self._execute_plan(
+                plan,
+                question,
+                query_embedding,
+            )
+            details["second_hop_expansion"] = expansion
             details["graph_query_ms"] = round(
                 (time.perf_counter() - graph_started) * 1000, 2
             )
@@ -443,13 +749,13 @@ class GraphSearchService:
             try:
                 reranked = self.reranker.rerank(
                     question,
-                    raw_evidence,
+                    raw_records,
                     plan,
                     query_embedding,
                 )
             except Exception as rerank_error:
                 logger.warning(
-                    "Evidence 语义重排失败，保留图查询结果: %s",
+                    "Record 语义重排失败，保留图查询结果: %s",
                     rerank_error,
                     exc_info=True,
                 )
@@ -457,44 +763,8 @@ class GraphSearchService:
                     "type": type(rerank_error).__name__,
                     "message": str(rerank_error),
                 }
-                reranked = self._fallback_rerank(raw_evidence)
+                reranked = self._fallback_rerank(raw_records)
             details["reranker"] = reranked.details
-            agent_decision = None
-            expansion_used = False
-            expansion_rounds = 0
-            if Config.EVIDENCE_AGENT_ENABLED and reranked.evidence:
-                try:
-                    agent_decision = self.evidence_agent.judge(question, reranked.evidence, {item.entity_id for item in plan.entities})
-                    details["evidence_agent_round_0"] = agent_decision.model_dump()
-                    while (
-                        not agent_decision.answerable
-                        and agent_decision.expansion_scope == "two_hop"
-                        and expansion_rounds < Config.EVIDENCE_AGENT_MAX_ROUNDS - 1
-                    ):
-                        anchor_ids = {item.entity_id for item in plan.entities}
-                        expand_ids = [
-                            entity_id
-                            for entity_id in agent_decision.expand_entity_ids
-                            if entity_id not in anchor_ids
-                        ][: Config.EVIDENCE_AGENT_MAX_EXPANSION_NODES]
-                        if not expand_ids:
-                            break
-                        expansion_rounds += 1
-                        expansion_used = True
-                        for entity_id in expand_ids:
-                            for execution in self.repository.get_neighborhood(entity_id):
-                                executions.append(execution)
-                                raw_evidence.extend(self.evidence_builder.build_relation_evidence(execution.records, plan))
-                        raw_evidence = self.evidence_builder.deduplicate(raw_evidence)[-Config.GRAPH_MAX_EVIDENCE:]
-                        reranked = self.reranker.rerank(question, raw_evidence, plan, query_embedding)
-                        agent_decision = self.evidence_agent.judge(question, reranked.evidence, {item.entity_id for item in plan.entities})
-                        details[f"evidence_agent_round_{expansion_rounds}"] = agent_decision.model_dump()
-                except Exception as agent_error:
-                    details["evidence_agent_error"] = {"type": type(agent_error).__name__, "message": str(agent_error)}
-            if agent_decision and agent_decision.selected_evidence_ids:
-                selected = set(agent_decision.selected_evidence_ids)
-                reranked.evidence = [item for item in reranked.evidence if item.evidence_id in selected]
-                reranked.returned_evidence_count = len(reranked.evidence)
             details["rerank_ms"] = round(
                 (time.perf_counter() - rerank_started) * 1000, 2
             )
@@ -515,16 +785,17 @@ class GraphSearchService:
                 question=question,
                 supported=True,
                 retrieval_plan=plan,
-                evidence=reranked.evidence,
-                original_evidence_count=reranked.original_evidence_count,
-                returned_evidence_count=reranked.returned_evidence_count,
+                records=reranked.records,
+                original_record_count=reranked.original_record_count,
+                returned_record_count=reranked.returned_record_count,
                 rerank_used=reranked.rerank_used,
                 truncated=reranked.truncated,
+                second_hop=self._public_second_hop(
+                    expansion,
+                    reranked.records,
+                ),
                 duration_ms=duration_ms,
                 debug=debug,
-                evidence_agent=agent_decision,
-                expansion_used=expansion_used,
-                expansion_rounds=expansion_rounds,
             )
             self.result_logger.log(
                 {
@@ -544,9 +815,9 @@ class GraphSearchService:
                     "raw_record_count": sum(
                         len(item.records) for item in executions
                     ),
-                    "raw_evidence": [item.model_dump() for item in raw_evidence],
+                    "raw_records": [item.model_dump() for item in raw_records],
                     "reranking": self._reranking_log(
-                        raw_evidence,
+                        raw_records,
                         reranked,
                         details,
                         plan,
@@ -585,7 +856,7 @@ class GraphSearchService:
                     "executed_queries": [
                         item.log_dict(include_records=True) for item in executions
                     ],
-                    "raw_evidence": [item.model_dump() for item in raw_evidence],
+                    "raw_records": [item.model_dump() for item in raw_records],
                     "details": details,
                     "duration_ms": duration_ms,
                     "error": {"type": type(exc).__name__, "message": str(exc)},
@@ -608,6 +879,9 @@ class GraphSearchService:
             "embedding_model": Config.EMBEDDING_MODEL,
             "retriever_backend": self.entity_retriever.backend,
             "entity_count": entity_count,
+            "entity_type_definition_count": len(
+                self.entity_type_resolver.definitions
+            ),
             "relation_definition_count": len(self.relation_resolver.definitions),
         }
 
@@ -615,12 +889,15 @@ class GraphSearchService:
         return {
             "project_key": Config.GRAPH_PROJECT_KEY,
             "entity_labels": self.entity_retriever.labels(),
+            "entity_types": self.entity_type_resolver.public_schema(),
             "relations": self.relation_resolver.public_schema(),
-            "evidence_kinds": ["node", "explicit_relation"],
+            "record_kinds": ["node", "explicit_relation"],
             "fixed_queries": fixed_query_summary(),
             "limits": {
                 "neighbor_limit": Config.GRAPH_NEIGHBOR_LIMIT,
-                "max_evidence": Config.GRAPH_MAX_EVIDENCE,
+                "max_records": Config.GRAPH_MAX_RECORDS,
+                "second_hop_enabled": Config.GRAPH_SECOND_HOP_ENABLED,
+                "second_hop_max_entities": Config.GRAPH_SECOND_HOP_MAX_ENTITIES,
             },
         }
 

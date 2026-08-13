@@ -42,7 +42,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Semantic Graph Query",
+    title="Graph Agent Service",
     version="0.1.0",
     lifespan=lifespan,
 )

@@ -16,8 +16,8 @@ class QueryScope(str, Enum):
     UNSUPPORTED = "unsupported"
 
 
-class EvidenceKind(str, Enum):
-    """统一证据类型：节点或一跳显式关系。"""
+class RecordKind(str, Enum):
+    """统一记录类型：节点或一跳显式关系。"""
 
     NODE = "node"
     EXPLICIT_RELATION = "explicit_relation"
@@ -39,11 +39,9 @@ class EntityCandidate(BaseModel):
 class SemanticExtraction(BaseModel):
     """LLM 从用户原问题中抽取的实体、关系和关键词。"""
 
-    supported: bool
     entities: list[str] = Field(default_factory=list, max_length=5)
     relations: list[str] = Field(default_factory=list, max_length=8)
     keywords: list[str] = Field(default_factory=list, max_length=12)
-    reason: str | None = None
 
 
 class EntitySelection(BaseModel):
@@ -61,7 +59,7 @@ class RetrievalPlan(BaseModel):
     """服务端生成的受约束图检索计划，不包含任何自由 Cypher。"""
 
     supported: bool
-    entities: list[EntitySelection] = Field(default_factory=list, max_length=15)
+    entities: list[EntitySelection] = Field(default_factory=list)
     relation_hints: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     query_scope: QueryScope
@@ -87,6 +85,21 @@ class RetrievalPlan(BaseModel):
         return self
 
 
+class ExpansionDecision(BaseModel):
+    """LLM decision after inspecting first-hop Records."""
+
+    sufficient: bool
+    expand_entity_ids: list[str] = Field(default_factory=list, max_length=10)
+    reason: str | None = None
+
+
+class EntityTypeDefinition(BaseModel):
+    """真实 Neo4j 实体类型及其中文名称。"""
+
+    label: str
+    name_zh: str
+
+
 class RelationDefinition(BaseModel):
     """一种真实 Neo4j 关系及其方向、别名和业务解释。"""
 
@@ -98,7 +111,7 @@ class RelationDefinition(BaseModel):
 
 
 class GraphEntity(BaseModel):
-    """Evidence 中 JSON 安全的节点摘要和完整业务属性。"""
+    """Record 中 JSON 安全的节点摘要和完整业务属性。"""
 
     entity_id: str = ""
     name: str = ""
@@ -108,11 +121,11 @@ class GraphEntity(BaseModel):
     properties: dict[str, Any] = Field(default_factory=dict)
 
 
-class Evidence(BaseModel):
-    """由 Neo4j 原始记录转换得到、可排序和交付 Dify 的证据。"""
+class Record(BaseModel):
+    """由 Neo4j 原始记录转换得到、可排序和交付 Dify 的记录。"""
 
-    evidence_id: str
-    kind: EvidenceKind
+    record_id: str
+    kind: RecordKind
     text: str
     score: float = 0.0
     semantic_score: float = 0.0
@@ -128,27 +141,28 @@ class Evidence(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class EvidenceAgentDecision(BaseModel):
-    """LLM 对候选 Evidence 的过滤和下一轮检索决策。"""
-
-    answerable: bool
-    coverage: str = Field(default="insufficient", pattern="^(complete|partial|insufficient)$")
-    selected_evidence_ids: list[str] = Field(default_factory=list, max_length=30)
-    expand_entity_ids: list[str] = Field(default_factory=list, max_length=20)
-    missing_info: list[str] = Field(default_factory=list, max_length=8)
-    expansion_scope: str = Field(default="none", pattern="^(none|two_hop)$")
-    reason: str | None = None
-
-
 class RerankResult(BaseModel):
-    """Evidence 重排后的列表、数量及截断状态。"""
+    """Record 重排后的列表、数量及截断状态。"""
 
-    evidence: list[Evidence]
-    original_evidence_count: int
-    returned_evidence_count: int
+    records: list[Record]
+    original_record_count: int
+    returned_record_count: int
     rerank_used: bool
     truncated: bool
     details: dict[str, Any] = Field(default_factory=dict)
+
+
+class SecondHopResult(BaseModel):
+    """Public summary of a one-time second-hop expansion."""
+
+    triggered: bool
+    reason: str
+    expanded_entities: list[dict[str, Any]] = Field(default_factory=list)
+    generated_record_count: int = 0
+    returned_record_count: int = 0
+    fallback_used: bool = False
+    decision: dict[str, Any] | None = None
+    records: list[Record] = Field(default_factory=list)
 
 
 class QueryRequest(BaseModel):
@@ -185,21 +199,19 @@ class RetrievalPlanResult(BaseModel):
 
 
 class GraphSearchResult(BaseModel):
-    """完整图检索接口返回，包含计划、Evidence 和执行状态。"""
+    """完整图检索接口返回，包含计划、Record 和执行状态。"""
 
     request_id: str
     question: str
     supported: bool
     reason: str | None = None
     retrieval_plan: RetrievalPlan
-    evidence: list[Evidence]
-    original_evidence_count: int
-    returned_evidence_count: int
+    records: list[Record]
+    original_record_count: int
+    returned_record_count: int
     rerank_used: bool
     truncated: bool
+    second_hop: SecondHopResult | None = None
     error: str | None = None
     duration_ms: float
     debug: dict[str, Any] | None = None
-    evidence_agent: EvidenceAgentDecision | None = None
-    expansion_used: bool = False
-    expansion_rounds: int = 0

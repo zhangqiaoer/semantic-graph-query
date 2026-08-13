@@ -1,8 +1,8 @@
-from src.evidence_reranker import EvidenceReranker
-from src.graph_evidence_builder import GraphEvidenceBuilder
+from src.record_reranker import RecordReranker
+from src.graph_record_builder import GraphRecordBuilder
 from src.schemas import (
     EntitySelection,
-    EvidenceKind,
+    RecordKind,
     QueryScope,
     RetrievalPlan,
 )
@@ -38,10 +38,10 @@ def _plan():
     )
 
 
-def test_node_and_directed_relation_evidence():
-    builder = GraphEvidenceBuilder()
+def test_node_and_directed_relation_record():
+    builder = GraphRecordBuilder()
     plan = _plan()
-    nodes = builder.build_node_evidence(
+    nodes = builder.build_node_record(
         [
             {
                 "labels": ["Concept", "Hazard"],
@@ -56,7 +56,7 @@ def test_node_and_directed_relation_evidence():
         ],
         plan,
     )
-    relations = builder.build_relation_evidence(
+    relations = builder.build_relation_record(
         [
             {
                 "source_labels": ["Concept", "InfluenceFactor"],
@@ -79,16 +79,17 @@ def test_node_and_directed_relation_evidence():
         ],
         plan,
     )
-    assert nodes[0].kind == EvidenceKind.NODE
+    assert nodes[0].kind == RecordKind.NODE
     assert "概念名称：滑坡" in nodes[0].text
     assert relations[0].direction == "河流冲刷 -> 滑坡"
     assert relations[0].relation_type == "可能诱发"
+    assert relations[0].text == "河流冲刷（影响因素）可能诱发滑坡（灾害类型）。"
 
 
 def test_reranker_keeps_all_small_result_sets_and_prioritizes_relation():
-    builder = GraphEvidenceBuilder()
+    builder = GraphRecordBuilder()
     plan = _plan()
-    evidence = builder.build_relation_evidence(
+    records = builder.build_relation_record(
         [
             {
                 "source_labels": ["Concept", "InfluenceFactor"],
@@ -121,13 +122,24 @@ def test_reranker_keeps_all_small_result_sets_and_prioritizes_relation():
         ],
         plan,
     )
-    result = EvidenceReranker(FakeEmbedding()).rerank(
+    result = RecordReranker(FakeEmbedding()).rerank(
         "哪些因素可能诱发滑坡？",
-        evidence,
+        records,
         plan,
         [1.0, 0.0],
     )
-    assert result.returned_evidence_count == 2
+    assert result.returned_record_count == 2
     assert result.truncated is False
-    assert result.evidence[0].relation_type == "可能诱发"
-    assert "relation_hint_exact" in result.evidence[0].rerank_reasons
+    assert result.records[0].relation_type == "可能诱发"
+    assert "relation_hint_exact" in result.records[0].rerank_reasons
+
+
+def test_inverse_relation_expression_receives_compatible_bonus():
+    assert RecordReranker._relation_match_score(
+        "由……诱发",
+        ["可能诱发"],
+    ) == 0.7
+    assert RecordReranker._relation_match_score(
+        "控制",
+        ["受……控制"],
+    ) == 0.0

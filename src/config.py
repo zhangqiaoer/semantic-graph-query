@@ -1,4 +1,4 @@
-"""Central configuration for the Semantic Graph Query service."""
+"""Central configuration for the Graph Agent Service service."""
 
 from __future__ import annotations
 
@@ -62,28 +62,39 @@ class Config:
     ENTITY_LINK_MAX_CANDIDATES = _int("ENTITY_LINK_MAX_CANDIDATES", 4, 1)
     GRAPH_MAX_ANCHORS = _int("GRAPH_MAX_ANCHORS", 20, 1)
 
+    ENTITY_TYPE_DEFINITIONS_PATH = os.getenv(
+        "ENTITY_TYPE_DEFINITIONS_PATH",
+        "data/input/entity_type_definitions.json",
+    )
     # Relation definitions and graph limits
     RELATION_DEFINITIONS_PATH = os.getenv(
         "RELATION_DEFINITIONS_PATH", "data/input/relation_definitions.json"
     )
     GRAPH_NEIGHBOR_LIMIT = _int("GRAPH_NEIGHBOR_LIMIT", 100, 1)
-    GRAPH_MAX_EVIDENCE = _int("GRAPH_MAX_EVIDENCE", 200, 1)
-
-    # Evidence Agent loop and local-memory guards
-    EVIDENCE_AGENT_ENABLED = _bool("EVIDENCE_AGENT_ENABLED", True)
-    EVIDENCE_AGENT_MAX_ROUNDS = _int("EVIDENCE_AGENT_MAX_ROUNDS", 2, 1)
-    EVIDENCE_AGENT_MAX_EXPANSION_NODES = _int(
-        "EVIDENCE_AGENT_MAX_EXPANSION_NODES", 20, 1
+    GRAPH_MAX_RECORDS = _int("GRAPH_MAX_RECORDS", 200, 1)
+    GRAPH_SECOND_HOP_ENABLED = _bool("GRAPH_SECOND_HOP_ENABLED", True)
+    GRAPH_SECOND_HOP_MAX_ENTITIES = _int(
+        "GRAPH_SECOND_HOP_MAX_ENTITIES",
+        5,
+        1,
     )
-    EVIDENCE_AGENT_MAX_CANDIDATES = _int("EVIDENCE_AGENT_MAX_CANDIDATES", 30, 1)
+    EXPANSION_DECISION_TOP_K = _int("EXPANSION_DECISION_TOP_K", 40, 1)
+    EXPANSION_DECISION_PER_ENTITY_LIMIT = _int(
+        "EXPANSION_DECISION_PER_ENTITY_LIMIT",
+        4,
+        1,
+    )
 
-    # Evidence reranking
-    EVIDENCE_RERANK_THRESHOLD = _int("EVIDENCE_RERANK_THRESHOLD", 30, 1)
-    EVIDENCE_RETURN_TOP_K = _int("EVIDENCE_RETURN_TOP_K", 30, 1)
-    SEMANTIC_SCORE_WEIGHT = _float("SEMANTIC_SCORE_WEIGHT", 0.70)
+    # Record reranking
+    RECORD_RERANK_THRESHOLD = _int("RECORD_RERANK_THRESHOLD", 30, 1)
+    RECORD_RETURN_TOP_K = _int("RECORD_RETURN_TOP_K", 30, 1)
+    SEMANTIC_SCORE_WEIGHT = _float("SEMANTIC_SCORE_WEIGHT", 0.60)
     ENTITY_SCORE_WEIGHT = _float("ENTITY_SCORE_WEIGHT", 0.20)
-    RELATION_BONUS_WEIGHT = _float("RELATION_BONUS_WEIGHT", 0.08)
-    LABEL_BONUS_WEIGHT = _float("LABEL_BONUS_WEIGHT", 0.02)
+    RELATION_BONUS_WEIGHT = _float("RELATION_BONUS_WEIGHT", 0.18)
+    ATTRIBUTE_BONUS_WEIGHT = _float(
+        "ATTRIBUTE_BONUS_WEIGHT",
+        _float("LABEL_BONUS_WEIGHT", 0.02),
+    )
     RERANK_ENABLED = _bool("RERANK_ENABLED", True)
     RERANK_API_TYPE = os.getenv("RERANK_API_TYPE", "standard")
     RERANK_API_BASE = os.getenv("RERANK_BASE_URL")
@@ -99,7 +110,7 @@ class Config:
     # API and logging
     MAX_QUERY_LENGTH = _int("MAX_QUERY_LENGTH", 2000, 1)
     HOST = os.getenv("HOST", "0.0.0.0")
-    PORT = _int("PORT", 8001, 1)
+    PORT = _int("PORT", 8010, 1)
     LOG_DIR = os.getenv("LOG_DIR", "log")
     LOG_BACKUP_DAYS = _int("LOG_BACKUP_DAYS", 7, 0)
     API_INCLUDE_DEBUG = _bool("API_INCLUDE_DEBUG", False)
@@ -133,7 +144,7 @@ class Config:
             cls.SEMANTIC_SCORE_WEIGHT,
             cls.ENTITY_SCORE_WEIGHT,
             cls.RELATION_BONUS_WEIGHT,
-            cls.LABEL_BONUS_WEIGHT,
+            cls.ATTRIBUTE_BONUS_WEIGHT,
         ]
         if sum(weights) <= 0:
-            raise ValueError("At least one evidence score weight must be positive")
+            raise ValueError("At least one record score weight must be positive")

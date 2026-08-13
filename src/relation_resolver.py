@@ -46,29 +46,81 @@ class RelationResolver:
             if hint in definition.aliases:
                 return definition.canonical_relation
 
-        # 3. 标准关系包含匹配
+        # 3. 包含匹配只接受“已定义表达出现在用户关系短语中”。
+        # 多项命中时优先更具体的长表达；同长度指向不同关系则不猜测。
+        candidates: list[tuple[int, str]] = []
         for definition in self.definitions:
-            relation = definition.canonical_relation
-            if relation and (relation in hint or hint in relation):
-                return relation
+            expressions = [definition.canonical_relation, *definition.aliases]
+            for expression in expressions:
+                matched_length = self._matched_length(expression, hint)
+                if matched_length:
+                    candidates.append(
+                        (matched_length, definition.canonical_relation)
+                    )
 
-        # 4. 别名包含匹配
+        if not candidates:
+            return None
+
+        longest = max(length for length, _ in candidates)
+        matches = {
+            relation
+            for length, relation in candidates
+            if length == longest
+        }
+        if len(matches) != 1:
+            return None
+        return matches.pop()
+
+    @staticmethod
+    def _matched_length(expression: str, hint: str) -> int:
+        """Return specificity when an expression occurs in a relation phrase."""
+        if not expression:
+            return 0
+        if expression in hint:
+            return len(expression)
+        if "……" not in expression:
+            return 0
+
+        cursor = 0
+        matched_length = 0
+        for part in expression.split("……"):
+            if not part:
+                continue
+            position = hint.find(part, cursor)
+            if position < 0:
+                return 0
+            cursor = position + len(part)
+            matched_length += len(part)
+        return matched_length
+
+    def prompt_text(self, entity_type_definitions: list | None = None) -> str:
+        """Render names, aliases, direction and allowed endpoint business types."""
+        type_names = {
+            item.label: item.name_zh
+            for item in (entity_type_definitions or [])
+        }
+        # Module 是结构节点，导出数据没有 entity_type，但关系提示仍需中文名称。
+        type_names.setdefault("Module", "知识模块")
+        items: list[str] = []
         for definition in self.definitions:
-            for alias in definition.aliases:
-                if alias and (alias in hint or hint in alias):
-                    return definition.canonical_relation
-
-        return None
-
-    def prompt_text(self) -> str:
-        lines = []
-        for definition in self.definitions:
-            aliases = "、".join(definition.aliases) or "无"
-            lines.append(
-                f"- {definition.canonical_relation}: {definition.description}; "
-                f"常见表达={aliases}"
+            aliases = "、".join(definition.aliases)
+            alias_text = f"；别名：{aliases}" if aliases else ""
+            source_text = "、".join(
+                type_names[label]
+                for label in definition.source_labels
+                if label in type_names
+            ) or "未限定"
+            target_text = "、".join(
+                type_names[label]
+                for label in definition.target_labels
+                if label in type_names
+            ) or "未限定"
+            items.append(
+                f"关系：{definition.canonical_relation}{alias_text}；"
+                f"方向：起点 {source_text} → 终点 {target_text}；"
+                f"说明：{definition.description}"
             )
-        return "\n".join(lines)
+        return "；".join(items)
 
     def public_schema(self) -> list[dict]:
         return [item.model_dump() for item in self.definitions]

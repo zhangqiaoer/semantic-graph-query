@@ -1,0 +1,23 @@
+{
+  "entity_types": [
+    {"label": "Hazard", "name_zh": "斜坡地质灾害类型"},
+    {"label": "HazardStructure", "name_zh": "灾害体结构与部位"},
+    {"label": "EarthMaterial", "name_zh": "岩土体类型"},
+    {"label": "GeoEnvironment", "name_zh": "孕灾地质环境条件"},
+    {"label": "InfluenceFactor", "name_zh": "影响因素"},
+    {"label": "DeformationFeature", "name_zh": "变形破坏特征"},
+    {"label": "Mechanism", "name_zh": "形成机理"},
+    {"label": "InvestigationMethod", "name_zh": "识别与调查方法"},
+    {"label": "SurveyTestMethod", "name_zh": "勘查与测试方法"},
+    {"label": "MonitoringMethod", "name_zh": "监测方法"},
+    {"label": "WarningCriterion", "name_zh": "监测预警指标与判据"},
+    {"label": "Assessment", "name_zh": "地质灾害评价"},
+    {"label": "AssessmentIndicator", "name_zh": "评价指标"},
+    {"label": "ExposedElement", "name_zh": "承灾体"},
+    {"label": "DisasterConsequence", "name_zh": "灾害后果"},
+    {"label": "MitigationMeasure", "name_zh": "防治措施"},
+    {"label": "DefenseResponse", "name_zh": "防御响应与管理"},
+    {"label": "TypicalCase", "name_zh": "典型案例"},
+    {"label": "Category", "name_zh": "归属类别"}
+  ]
+}
