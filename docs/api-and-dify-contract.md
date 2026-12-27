@@ -23,50 +23,43 @@
 
 ## 3. Dify 使用的核心响应
 
+以 [`GraphSearchResult`](../src/schemas.py) 为准。`records` 是完整接口返回的结构化检索记录数组。以下仅展示 Dify 关键字段的空结果示例，省略其他字段：
+
 ```json
 {
-  "request_id": "uuid",
+  "request_id": "example-request",
   "question": "哪些因素可能诱发滑坡？",
-  "supported": true,
-  "retrieval_plan": {
-    "entities": [],
-    "relation_hints": [],
-    "keywords": [],
-    "query_scope": "entity_neighborhood",
-    "max_hops": 1
-  },
-  "record": [],
-  "original_record_count": 48,
-  "returned_record_count": 30,
-  "rerank_used": true,
-  "truncated": true,
-  "duration_ms": 0
+  "supported": false,
+  "reason": "未识别出可靠的查询实体",
+  "records": [],
+  "original_record_count": 0,
+  "returned_record_count": 0,
+  "rerank_used": false,
+  "truncated": false,
+  "second_hop": null,
+  "error": null
 }
 ```
 
-Dify 回答节点重点使用：
+Dify 解析 HTTP JSON 响应后，重点使用 `supported`、`reason`、`question`、`records`、`error`。每条 Record 还包含 `text`、`final_score` 及节点和关系等信息。
 
-```text
-supported
-reason
-question
-record
-```
+工作流节点、条件分支和提示词参见 [Dify 接入说明](../DIFY_WORKFLOW.md)。
 
 ## 4. 最终回答提示建议
 
 ```text
-你只能依据输入的 record 回答用户问题。
-不得补充 record 中不存在的事实、实体或因果关系。
+你只能依据输入的 records 回答用户问题。
+不得补充 records 中不存在的事实、实体或因果关系。
 优先使用得分高、关系类型匹配的问题记录。
-如果 supported=false、record 为空或记录不足，应明确说明当前知识图谱中没有足够信息。
+如果 supported=false、records 为空或记录不足，应明确说明当前知识图谱中没有足够信息。
 回答中不要展示内部 entity_id、检索分数和调试字段，除非用户明确要求。
 ```
 
 ## 5. 不同状态
 
-- `supported=true` 且有 Record：交给回答模型；
-- `supported=false`：直接使用 `reason` 告知当前图谱无法定位实体；
+- `supported=true` 且 `records` 非空：交给回答模型；
+- `supported=false`：使用 `reason` 告知查询不受支持；
+- `records` 为空或 `error` 非空：进入相应的无证据或异常分支；
 - HTTP 422：检查 Dify JSON 字段是否使用 `query`；
 - HTTP 500：向用户返回友好失败信息，并使用 `request_id` 查日志；
 - HTTP 503（ready）：服务依赖尚未准备好，不应继续发业务请求。
